@@ -168,11 +168,11 @@ def _frame(color, shape):
 
 
 def test_repeated_frames_are_blocked_new_frames_pass_and_tamil_is_exempt(store):
-    old = [content.dhash(content.content_crop(_frame((20, 40, 90), "circle"))) for _ in range(12)]
+    old = [content.fingerprint(content.content_crop(_frame((20, 40, 90), "circle"))) for _ in range(12)]
     content.record_visuals(store, "VIDEO-20261128-001", old)
     same = content.check_visuals(store, old, exclude_video="VIDEO-20261129-001")
     assert same["block"] and same["most_similar"]["video_id"] == "VIDEO-20261128-001"
-    new = [content.dhash(content.content_crop(_frame((90, 20, 20), "bars")))] * 12
+    new = [content.fingerprint(content.content_crop(_frame((90, 20, 20), "bars")))] * 12
     assert content.check_visuals(store, new, exclude_video="VIDEO-20261129-001")["block"] == []
     assert content.check_visuals(store, old, exclude_video="VIDEO-20261129-051", language="ta")["block"] == []
     # the Tamil sibling of the same day's English video is not "an earlier video"
@@ -186,12 +186,12 @@ def test_frame_hashes_from_a_real_video(tmp_path):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=270x480:rate=10:duration=3",
                     "-pix_fmt", "yuv420p", str(mp4)], check=True)
     hs = content.frame_hashes(mp4, n=4)
-    assert len(hs) == 4 and all(isinstance(h, int) for h in hs)
+    assert len(hs) == 4 and all(isinstance(h, str) and "." in h for h in hs)
 
 
 def test_any_single_repeated_frame_or_image_blocks_and_blank_frames_are_ignored(store):
-    a = content.dhash(content.content_crop(_frame((20, 40, 90), "circle")))
-    b = content.dhash(content.content_crop(_frame((90, 20, 20), "bars")))
+    a = content.fingerprint(content.content_crop(_frame((20, 40, 90), "circle")))
+    b = content.fingerprint(content.content_crop(_frame((90, 20, 20), "bars")))
     content.record_visuals(store, "VIDEO-20261128-001", [a], images=[a])
     one = content.check_visuals(store, [b] * 23 + [a], exclude_video="VIDEO-20261129-001")
     assert one["block"]                                   # 1 of 24 frames is enough
@@ -210,3 +210,16 @@ def test_reference_video_is_never_reused_for_another_video(store):
     again = content.record_reference(store, "VIDEO-20261130-001", "https://www.youtube.com/watch?v=abcdefghijk&t=3")
     assert not again["ok"] and "VIDEO-20261129-001" in again["error"]
     assert content.used_references(store) == {"yt:abcdefghijk": "VIDEO-20261129-001"}
+
+
+def test_dark_frames_with_text_in_the_same_corner_are_not_the_same_picture():
+    # regression 2026-11-29: an amber "822 million" counter matched a blue timeline under a 64-bit hash
+    from PIL import Image, ImageDraw
+    a = Image.new("RGB", (270, 480), (21, 17, 13)); d = ImageDraw.Draw(a)
+    d.text((10, 70), "822", fill=(243, 233, 216)); d.text((10, 100), "million", fill=(243, 233, 216))
+    b = Image.new("RGB", (270, 480), (12, 26, 52)); d = ImageDraw.Draw(b)
+    d.text((10, 70), "Silence", fill=(255, 181, 71)); d.line((40, 120, 40, 300), fill=(255, 181, 71), width=3)
+    fa, fb = content.fingerprint(content.content_crop(a)), content.fingerprint(content.content_crop(b))
+    assert not content.same_picture(fa, fb)
+    again = content.fingerprint(content.content_crop(a.resize((200, 356)).resize((270, 480))))
+    assert content.same_picture(fa, again)

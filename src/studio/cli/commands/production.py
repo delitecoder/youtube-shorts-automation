@@ -200,7 +200,7 @@ def cmd_resolve_images(ctx: Ctx, a) -> int:
     credits_path = wd / "image_credits.json"
     credits = json.loads(credits_path.read_text()) if credits_path.exists() else []
     report = []
-    used = [int(x, 16) for r in ctx.store.rows("ContentMemory") if r.get("kind") in ("images", "frames")
+    used = [x for r in ctx.store.rows("ContentMemory") if r.get("kind") in ("images", "frames")
             for x in (r.get("fingerprint") or "").split(",") if x]
     from studio.memory.content import image_hashes
     used += image_hashes([x for x in (wd / "assets").glob("scene*.*")])
