@@ -19,10 +19,15 @@ from pathlib import Path
 KEYWORDS = {
     "whoosh": r"whoosh|swish|swoosh|pass[ _-]?by|sweep",
     "pop": r"\bpop|bubble|blip",
-    "tick": r"tick|click|tap",
+    "tick": r"tick|click|tap|\bui\b|button|menu|select|toggle",
     "chime": r"chime|bell|ding|notification",
     "riser": r"riser|rise|build[ _-]?up|swell",
     "impact": r"impact|hit|thud|boom|slam",
+    "notify": r"notif|alert|message|ping|beep|phone|ring|vibrat|buzz",
+    "money": r"cash|coin|money|register|kaching|payment",
+    "typing": r"typ(e|ing)|keyboard|key[ _-]?press",
+    "fail": r"error|fail|wrong|denied|buzzer",
+    "success": r"success|complete|win|correct|achievement",
 }
 AUDIO = {".wav", ".mp3", ".flac", ".ogg", ".aif", ".aiff"}
 

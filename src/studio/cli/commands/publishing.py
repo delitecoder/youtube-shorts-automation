@@ -50,6 +50,12 @@ def cmd_submit(ctx: Ctx, a) -> int:
         from studio.memory import content as memory
         novelty = memory.check(ctx.store, sb, WORK / rec.video_id / "scenes", exclude_video=rec.video_id)
         errs += [f"originality: {b}" for b in novelty["block"]]
+        mp4 = WORK / rec.video_id / f"{rec.video_id}.mp4"
+        if mp4.exists():                       # the picture itself must be new, not only the words
+            vis = memory.check_visuals(ctx.store, memory.frame_hashes(mp4), exclude_video=rec.video_id,
+                                       language=language_of(rec.video_id))
+            errs += [f"originality: {b}" for b in vis["block"]]
+            novelty["review"] = novelty["review"] + vis["review"]
     if errs:
         out({"ok": False, "errors": errs})
         return 2
@@ -170,6 +176,10 @@ def _remember(ctx: Ctx, rec, sb: dict, meta: dict, qr: dict) -> dict:
             "experiment_id": policy.get("exp_id", ""), "arm": policy.get("arm", ""), "render_s": "",
             "qc_score": "pass" if rq.get("ok") else "", "manifest_ref": f"work/{rec.video_id}/render_manifest.json"})
         n = memory.record(ctx.store, rec.video_id, sb, WORK / rec.video_id / "scenes", music, sb.get("thumbnail_style", ""))
+        mp4 = WORK / rec.video_id / f"{rec.video_id}.mp4"
+        thumbs = sorted((WORK / rec.video_id).glob("thumbnail*.png")) + sorted((WORK / rec.video_id).glob("thumbnail*.jpg"))
+        if mp4.exists():
+            n += memory.record_visuals(ctx.store, rec.video_id, memory.frame_hashes(mp4), memory.image_hashes(thumbs[:1]))
         return {"ok": True, "memory_rows": n}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}

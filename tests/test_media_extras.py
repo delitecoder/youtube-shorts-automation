@@ -20,7 +20,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 
 # ------------------------------------------------------------------ TTS chain
 def test_chain_falls_back_and_uses_one_voice(tmp_path, store, monkeypatch):
-    s = Settings(dry_run=True, tts_provider="google", tts_fallbacks=("edge", "tone"))
+    s = Settings(dry_run=True, tts_provider="google", tts_fallbacks=("edge", "tone"), allow_edge_tts=False)
     monkeypatch.setattr(tts.GoogleTTS, "synthesize",
                         lambda self, t, o: (_ for _ in ()).throw(RuntimeError("HTTP 403")))
     clips, name, reasons = tts.synthesize_all(["one two three", "four five"], tmp_path, s, store, log=lambda m: None)

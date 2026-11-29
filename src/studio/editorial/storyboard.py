@@ -200,7 +200,29 @@ def slop_check(sb: dict) -> list[str]:
         hit = [p for p in SLOP if p in low]
         if hit:
             out.append(f"scene {i}: generic AI phrase {hit[0]!r}; say the specific thing instead")
+        tag = SPEAKER_TAG.search(sc.get("narration", ""))
+        if tag:
+            out.append(f"scene {i}: read-aloud speaker tag {tag.group(1)!r}: one narrator reading 'Name:' sounds "
+                       "fake; tell it to the viewer instead")
+    if sb.get("language", "en") == "en" and not is_long(sb):
+        script = " ".join(s.get("narration", "") for s in sb.get("scenes", []) if not s.get("outro"))
+        if len(YOU.findall(script)) < 3:
+            out.append("the script never talks to the viewer: tell it as YOUR moment (use 'you'/'your' at "
+                       "least 3 times), not a story about someone else")
     return out
+
+
+SPEAKER_TAG = re.compile(r"(?:^|[.!?]\s+)([A-Z][a-z]+(?: [A-Z]?[a-z]+)?):\s")
+YOU = re.compile(r"\b(?:you|your|you're|you've|you'll|yours)\b", re.I)
+STATIC_CARDS = {"title", "bullets", "question", "stat", "comparison", "timeline"}
+
+
+def static_card_warning(sb: dict) -> list[str]:
+    """Shorts should be animated: more than one static text card is flagged for the director pass."""
+    n = sum(1 for s in sb.get("scenes", []) if not s.get("outro")
+            and (s.get("visual") or {}).get("type") in STATIC_CARDS)
+    return [f"{n} static text cards: make every content scene an animated custom scene (owner 2026-11-29)"] \
+        if n > 1 and not is_long(sb) else []
 
 
 def narration_chars(sb: dict) -> int:
@@ -313,7 +335,7 @@ def validate_storyboard(sb: dict, require_sources: bool = True) -> tuple[list[st
     from studio.editorial.policy import scene_contract
     e, w = _validate_format(sb, require_sources)
     ce, cw = scene_contract(sb)
-    return e + ce, w + cw
+    return e + ce, w + cw + static_card_warning(sb)
 
 
 def _validate_format(sb: dict, require_sources: bool = True) -> tuple[list[str], list[str]]:

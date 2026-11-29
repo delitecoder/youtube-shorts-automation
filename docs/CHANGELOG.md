@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 — voice, viewer connection, visual novelty
+- Voice: ElevenLabs (Indian-English narrator) → Google en-IN Chirp 3 HD → Edge → Kokoro, whole-video fallback.
+- Scripts talk to the viewer (you/your), no read-aloud speaker tags; Shorts fully animated with per-scene SFX.
+- Visual memory: repeated pictures across videos block submit; `frames` shows the closest earlier video.
+- Earshot SFX import categories aligned with the library; louder default SFX cues.
+
 ## 2026-11-28 — studio rebuild
 - Package `src/ytauto` → `src/studio` (modular domains; `python -m ytauto` kept as a shim). Backup branch
   `archive/pre-rebuild-20261128-0237`.

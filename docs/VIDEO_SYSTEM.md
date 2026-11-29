@@ -6,6 +6,10 @@ Config: `config/video.yaml`, `config/styles.yaml`. No AI video-generation models
   used in the last 4 videos) and writes `style_id@v`, palette and style into the storyboard.
 - **Originality**: content memory blocks an identical hook, script similarity ≥ 0.6, ≥ 3 identical scene
   signatures in a row, or animation code similarity ≥ 0.6. Tamil versions are exempt.
+- **Visual memory** (owner 2026-11-29: "same images again"): 12 frames per video (content area, brand header
+  and captions cropped) are stored as 64-bit dHashes. `submit` blocks when ≥ 25 % of frames repeat an earlier
+  video; `frames` reports the most similar video. Tamil versions of the same video are exempt.
+- **Animation**: Shorts have every content scene as a custom HTML/GSAP scene; more than one static card warns.
 - **Render**: HyperFrames (HTML/GSAP) with a Pillow fallback for Shorts. A render manifest hashes every input;
   the output is reused only if the hash matches and the earlier render passed QC.
 - **Captions**: aligned to the measured speech (ASR word timings) when available.

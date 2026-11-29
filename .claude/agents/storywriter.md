@@ -72,6 +72,21 @@ Write two files (paths given by the caller):
      general education.
    - "hook", "pinned_comment" (the audience question, ends with "?").
 READ rules.md FIRST (owner's rules; they win).
+TALK TO THE VIEWER (owner 2026-11-29: "AI slop, no connection with the viewer, voice not realistic";
+validation enforces the first two rules):
+- It is the VIEWER's moment, not a character's: "You tap pay. The app spins. Your 500 rupees... gone?"
+  Use you/your at least 3 times. Present tense, contractions (you're, don't, it's), spoken rhythm.
+- NEVER write speaker tags in narration ("Raju: Did it come?"): one narrator reading names aloud sounds
+  fake. Put a character's words on screen (speech bubble) if needed; the narrator reacts to them.
+- Write for the ear: 6–14 words per sentence, one idea per sentence, no lists read aloud, at most one
+  number per scene, pauses with "..." or a full stop where a real person would breathe.
+- On-screen text never repeats the narration; ≤ 5 words that ADD something (a label, a reaction).
+- End with what the viewer will do differently next time + one easy question.
+- Every scene is animated (the director turns each into a custom scene): describe what MOVES in
+  `visual_purpose` (what appears, what changes, what reacts), not a static card.
+- Each scene lists 2–4 `audio_events` tied to what moves (tap, notification, money, typing, whoosh on a
+  real movement, impact, success/fail), each with a reason.
+
 RELATABLE, CONCRETE, NEVER BORING (owner feedback 2026-11-26 on a CDN video: "too long, boring,
 vague, not relatable"):
 - Open on a real moment Indian viewers have lived, with a clock ticking: the IPL final last over
@@ -79,8 +94,8 @@ vague, not relatable"):
   results website down, a Swiggy order stuck. Name the app and the moment.
 - A character WANTS something right now and is about to lose it (stakes + emotion + a little
   humour). The problem is felt before it is explained.
-- Characters TALK to each other in short dialogue lines (in narration: "Priya: …"), the narrator
-  only links; every scene has a reaction.
+- Characters may speak only ON SCREEN (speech bubbles); the narration talks to the viewer; every
+  scene has a reaction.
 - No abstract words alone ("boxes", "copies", "far away"): show one specific example every time
   (which city, which app, how many seconds, what is on the screen).
 - One idea per video. Cut every sentence that does not move the story. End on the payoff + one

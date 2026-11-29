@@ -153,3 +153,37 @@ def test_notification_templates_escape_and_queue(store):
     notify(store, "audio_qc_failed", "VIDEO-1", items={"audio critical": "music masks speech"})
     row = store.rows("ErrorLog")[-1]
     assert row["severity"] == "ERROR" and "music masks speech" in row["message"] and row["component"] == "notify:audio_qc_failed"
+
+
+# ---------------- visual memory: the same pictures never come back (owner 2026-11-29)
+def _frame(color, shape):
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (270, 480), color)
+    d = ImageDraw.Draw(img)
+    if shape == "circle":
+        d.ellipse((60, 120, 210, 270), fill=(255, 255, 255))
+    else:
+        d.rectangle((20, 80, 120, 300), fill=(255, 200, 0)); d.rectangle((150, 200, 250, 300), fill=(0, 0, 0))
+    return img
+
+
+def test_repeated_frames_are_blocked_new_frames_pass_and_tamil_is_exempt(store):
+    old = [content.dhash(content.content_crop(_frame((20, 40, 90), "circle"))) for _ in range(12)]
+    content.record_visuals(store, "VIDEO-20261128-001", old)
+    same = content.check_visuals(store, old, exclude_video="VIDEO-20261129-001")
+    assert same["block"] and same["most_similar"]["video_id"] == "VIDEO-20261128-001"
+    new = [content.dhash(content.content_crop(_frame((90, 20, 20), "bars")))] * 12
+    assert content.check_visuals(store, new, exclude_video="VIDEO-20261129-001")["block"] == []
+    assert content.check_visuals(store, old, exclude_video="VIDEO-20261129-051", language="ta")["block"] == []
+    # the Tamil sibling of the same day's English video is not "an earlier video"
+    content.record_visuals(store, "VIDEO-20261129-051", new)
+    assert content.check_visuals(store, new, exclude_video="VIDEO-20261129-001")["block"] == []
+
+
+def test_frame_hashes_from_a_real_video(tmp_path):
+    import subprocess
+    mp4 = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=270x480:rate=10:duration=3",
+                    "-pix_fmt", "yuv420p", str(mp4)], check=True)
+    hs = content.frame_hashes(mp4, n=4)
+    assert len(hs) == 4 and all(isinstance(h, int) for h in hs)

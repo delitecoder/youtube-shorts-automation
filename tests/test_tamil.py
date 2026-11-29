@@ -30,7 +30,7 @@ def test_tamil_voice_never_falls_back_to_english_engines():
     s = for_language(Settings.from_env({}), "ta")
     assert s.tts_voice == "ta-IN-Chirp3-HD-Charon" and s.tts_language == "ta-IN"
     assert s.tts_fallbacks == ("google_wavenet",) and s.tts_provider == "google"
-    assert for_language(Settings.from_env({}), "en").tts_voice.startswith("en-US")
+    assert for_language(Settings.from_env({}), "en").tts_voice.startswith("en-IN")
 
 
 def test_tamil_outro_and_char_cap():

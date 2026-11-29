@@ -74,17 +74,17 @@ def plan(scenes: list[dict], timings: list[dict]) -> list[Cue]:
             if not e.get("reason"):
                 raise ValueError(f"scene {i + 1}: audio event {e.get('event')!r} has no reason")
             cues.append(Cue(i, t, e.get("event", "event"), e.get("sound", "pop"), e["reason"],
-                            float(e.get("gain_db", -12.0)), float(e.get("pan", 0.0)), float(e.get("fade_s", 0.02)),
+                            float(e.get("gain_db", -9.0)), float(e.get("pan", 0.0)), float(e.get("fade_s", 0.02)),
                             "ambience" if str(e.get("sound", "")).startswith("amb_") else "sfx"))
         if kind == "story":
             cues += _story(i, v, t0, dur)
         if i > 0 and s.get("transition") in MOTION_TRANSITIONS:
             cues.append(Cue(i, max(0.0, t0 - 0.2), "transition_motion", "whoosh",
-                            f"{s['transition']} transition moves the frame", -18.0))
+                            f"{s['transition']} transition moves the frame", -13.0))
         if kind == "stat":
-            cues.append(Cue(i, t0 + 0.45, "number_lands", "pop", "the stat counter lands on its value", -14.0))
+            cues.append(Cue(i, t0 + 0.45, "number_lands", "pop", "the stat counter lands on its value", -10.0))
         elif kind in ("bullets", "diagram", "timeline"):
-            cues.append(Cue(i, t0 + 0.5, "reveal", "tick", f"first {kind} element is revealed", -18.0))
+            cues.append(Cue(i, t0 + 0.5, "reveal", "tick", f"first {kind} element is revealed", -13.0))
         elif kind == "subscribe":
             cues.append(Cue(i, t0 + 0.3, "subscribe_button", "chime", "subscribe button pops in", -14.0))
     return sorted(cues, key=lambda c: c.t)

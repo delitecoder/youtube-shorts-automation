@@ -103,7 +103,8 @@ belong to a different Python than `python` in fresh containers). Work files go i
    `References/Images` via `fetch-asset`). Unresolved scenes become title cards automatically.
 7. **quality-reviewer** (sonnet) → `review.json`. If `fail`, one revision by storywriter, review again.
    Still failing → stop and report (item stays in its state for a human).
-7b. Director pass (you, Opus, are the director): for the 2–4 most important scenes write a short
+7b. Director pass (you, Opus, are the director). Shorts: EVERY content scene becomes a custom animated scene
+   (owner 2026-11-29), each with 2–6 timed audio_events; long videos: the key scenes. For each, write a short
    shot brief (second-by-second visuals, layout, motion, colours, text, timing from the narration)
    (apply `insights.style_notes` and docs/STYLE_REFERENCE.md; vary layouts from yesterday's video;
    When the plan's style uses `stickman` scenes, check they act the narration — fix poses,

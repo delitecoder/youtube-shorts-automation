@@ -87,6 +87,43 @@ class GoogleTTS:
         return out
 
 
+class ElevenLabsTTS:
+    """ElevenLabs text-to-speech (owner's account and credits). The API key is injected by the session's
+    network proxy for api.elevenlabs.io (never stored in the repo or env files). Credit/quota/auth errors
+    raise BudgetExceeded / ProviderUnavailable so the whole video falls back to the next provider."""
+    name = "elevenlabs"
+    ENDPOINT = "https://api.elevenlabs.io/v1/text-to-speech/{voice}"
+
+    def __init__(self, voice: str, model: str = "eleven_multilingual_v2", language: str = "en"):
+        if not voice:
+            raise ProviderUnavailable("ELEVENLABS_VOICE_ID not set")
+        self.voice, self.model, self.language = voice, model, language
+
+    def preflight(self, texts):
+        pass
+
+    def synthesize(self, text: str, out: Path) -> Path:
+        import requests
+        key = os.environ.get("ELEVENLABS_API_KEY", "injected-by-proxy")
+        body = {"text": text, "model_id": self.model,
+                "voice_settings": {"stability": 0.45, "similarity_boost": 0.8, "style": 0.2,
+                                   "use_speaker_boost": True}}
+        r = requests.post(self.ENDPOINT.format(voice=self.voice), params={"output_format": "mp3_44100_192"},
+                          json=body, headers={"xi-api-key": key, "Accept": "audio/mpeg"}, timeout=120)
+        if r.status_code in (401, 402, 429) or "quota" in r.text[:300].lower():
+            raise BudgetExceeded(f"ElevenLabs HTTP {r.status_code}: {r.text[:200]}")
+        if r.status_code in (403, 404):
+            raise ProviderUnavailable(f"ElevenLabs HTTP {r.status_code}: {r.text[:200]}")
+        if r.status_code != 200 or not r.content:
+            raise RuntimeError(f"ElevenLabs HTTP {r.status_code}: {r.text[:200]}")
+        mp3 = out.with_suffix(".mp3")
+        mp3.write_bytes(r.content)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-ar", "48000", "-ac", "1", str(out)],
+                       check=True)
+        mp3.unlink(missing_ok=True)
+        return out
+
+
 class KokoroTTS:
     name = "kokoro"
     MODEL, VOICES = "kokoro-v1.0.int8.onnx", "voices-v1.0.bin"
@@ -177,6 +214,8 @@ class ToneTTS:
 
 
 def build_provider(name: str, settings, store):
+    if name == "elevenlabs":
+        return ElevenLabsTTS(settings.elevenlabs_voice_id, settings.elevenlabs_model)
     if name == "google":
         return GoogleTTS(settings.tts_voice, settings.tts_language,
                          TTSBudget(store, settings.tts_monthly_char_budget))

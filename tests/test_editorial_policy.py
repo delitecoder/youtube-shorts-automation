@@ -69,3 +69,25 @@ def test_auto_scenes_are_exempt():
     sb = _sb()
     sb["scenes"].append({"narration": "Subscribe for more", "auto": True, "visual": {"type": "subscribe"}})
     assert scene_contract(sb) == ([], [])
+
+
+# ---------------- talk to the viewer, no read-aloud speaker tags, animated Shorts (owner 2026-11-29)
+def _short(*narr, visual="custom"):
+    from studio.editorial import storyboard as sbm
+    return {"hook_type": "surprising_fact", "scenes": [{"narration": n, "visual": {"type": visual}} for n in narr]}
+
+
+def test_speaker_tags_and_third_person_scripts_are_rejected():
+    from studio.editorial.storyboard import slop_check
+    bad = slop_check(_short("Priya pays at the shop. Raju: Did it come?", "She waits. It spins."))
+    assert any("speaker tag 'Raju'" in x for x in bad) and any("talks to the viewer" in x for x in bad)
+    good = slop_check(_short("You tap pay. The app spins.", "Your money left? You don't know yet.",
+                             "Note the time: 2 seconds."))
+    assert not any("speaker tag" in x or "viewer" in x for x in good)
+
+
+def test_static_cards_warn_for_shorts_only():
+    from studio.editorial.storyboard import static_card_warning
+    assert static_card_warning(_short("a", "b", visual="title"))
+    assert not static_card_warning(_short("a", "b"))
+    assert not static_card_warning({**_short("a", "b", visual="title"), "format": "long"})

@@ -270,8 +270,13 @@ def cmd_frames(ctx: Ctx, a) -> int:
     timings = json.loads((wd / "timings.json").read_text())["timings"]
     sheet = ref.scene_frames(wd / f"{a.video_id}.mp4", timings, wd / "review_sheet.png")
     rep = wd / "custom_scenes_report.json"
+    from studio.memory import content as memory
+    from studio.storage.store import language_of
+    vis = memory.check_visuals(ctx.store, memory.frame_hashes(wd / f"{a.video_id}.mp4"),
+                               exclude_video=a.video_id, language=language_of(a.video_id))
     out({"ok": True, "sheet": str(sheet), "scenes": len(timings),
-         "custom_scenes": json.loads(rep.read_text()) if rep.exists() else []})
+         "custom_scenes": json.loads(rep.read_text()) if rep.exists() else [],
+         "visual_novelty": vis})
     return 0
 
 

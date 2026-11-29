@@ -202,13 +202,15 @@ class Settings:
     tts_fallback_voice_ta: str = "ta-IN-Wavenet-B"   # separate free tier (4M chars/month)
     publish_time_ta: str = "21:00"           # Tamil Short slot (English Short: publish_time / peak)
     long_publish_time_ta: str = "18:30"      # Tamil long slot (English long: long_publish_time)
-    tts_voice: str = "en-US-Chirp3-HD-Charon"
-    tts_language: str = "en-US"
-    tts_provider: str = "google"             # google | kokoro | edge | piper | tone (tests only)
-    tts_fallbacks: tuple = ("kokoro", "piper")  # tried in order if the primary fails
-    allow_edge_tts: bool = False             # Edge TTS is an unofficial service: opt-in only
+    tts_voice: str = "en-IN-Chirp3-HD-Charon"   # Google fallback: Indian-English narrator
+    tts_language: str = "en-IN"
+    tts_provider: str = "elevenlabs"         # elevenlabs | google | kokoro | edge | piper | tone (tests only)
+    tts_fallbacks: tuple = ("google", "edge", "kokoro")  # owner 2026-11-29: ElevenLabs, then Google, then Edge
+    allow_edge_tts: bool = True              # owner opted in 2026-11-29 (unofficial service; terms risk accepted)
+    elevenlabs_voice_id: str = "uxToP8OfBP80bpiDZefg"   # "Vikram - Indian English Narrator" (library voice)
+    elevenlabs_model: str = "eleven_multilingual_v2"
     kokoro_voice: str = "am_michael"
-    edge_voice: str = "en-US-AndrewNeural"
+    edge_voice: str = "en-IN-PrabhatNeural"
     music_enabled: bool = True
     sfx_enabled: bool = True
     outro_enabled: bool = True
@@ -260,13 +262,15 @@ class Settings:
             tts_voice_ta=e.get("TTS_VOICE_TA", "ta-IN-Chirp3-HD-Charon"),
             publish_time_ta=e.get("PUBLISH_TIME_TA", "21:00"),
             long_publish_time_ta=e.get("LONG_PUBLISH_TIME_TA", "18:30"),
-            tts_voice=e.get("TTS_VOICE", "en-US-Chirp3-HD-Charon"),
-            tts_language=e.get("TTS_LANGUAGE", "en-US"),
-            tts_provider=e.get("TTS_PROVIDER", "google"),
-            tts_fallbacks=tuple(x.strip() for x in e.get("TTS_FALLBACKS", "kokoro,piper").split(",") if x.strip()),
-            allow_edge_tts=_on(e.get("ALLOW_EDGE_TTS")),
+            tts_voice=e.get("TTS_VOICE", "en-IN-Chirp3-HD-Charon"),
+            tts_language=e.get("TTS_LANGUAGE", "en-IN"),
+            tts_provider=e.get("TTS_PROVIDER", "elevenlabs"),
+            elevenlabs_voice_id=e.get("ELEVENLABS_VOICE_ID", "uxToP8OfBP80bpiDZefg"),
+            elevenlabs_model=e.get("ELEVENLABS_MODEL", "eleven_multilingual_v2"),
+            tts_fallbacks=tuple(x.strip() for x in e.get("TTS_FALLBACKS", "google,edge,kokoro").split(",") if x.strip()),
+            allow_edge_tts=e.get("ALLOW_EDGE_TTS", "true").lower() != "false",
             kokoro_voice=e.get("KOKORO_VOICE", "am_michael"),
-            edge_voice=e.get("EDGE_VOICE", "en-US-AndrewNeural"),
+            edge_voice=e.get("EDGE_VOICE", "en-IN-PrabhatNeural"),
             music_enabled=e.get("MUSIC_ENABLED", "true").lower() != "false",
             sfx_enabled=e.get("SFX_ENABLED", "true").lower() != "false",
             outro_enabled=e.get("OUTRO_ENABLED", "true").lower() != "false",
