@@ -58,6 +58,13 @@ belong to a different Python than `python` in fresh containers). Work files go i
    `python -m studio analyze-reference` (only NEW reference videos from Drive References/Style are
    analysed; if `new` > 0, look at each `contact_sheet` and record 1–3 concrete learnings with
    `python -m studio style-note --add "…"`; discover shows all notes as `insights.style_notes`).
+   **Reference ideas (owner 2026-11-29, `watch` skill = claude-watch, MIT, vendored in .claude/skills/watch):**
+   for each new Drive reference video and for 1–2 top Shorts on today's topic (URLs from research), run
+   `bash .claude/skills/watch/watch.sh <file-or-url> --mode hook --effort low`, read the frames + transcript with
+   its hook-analysis prompt, and record 1–3 WORKING IDEAS (hook pattern, pacing, visual trick, sound use) with
+   `python -m studio style-note --add "…"`. Ideas only: never copy footage, script, music or a specific look.
+   YouTube refuses video downloads from cloud IPs: the skill then analyses captions only; never bypass it
+   (no cookies, no impersonation). Transcription is local faster-whisper (no key needed).
    `python -m studio apps-script-check` — if the owner's approval Apps Script is older than this
    repo, the approver is emailed once with what changed and how to update. Never push or edit the
    deployed Apps Script yourself.

@@ -5,6 +5,8 @@
 - Scripts talk to the viewer (you/your), no read-aloud speaker tags; Shorts fully animated with per-scene SFX.
 - Visual memory: repeated pictures across videos block submit; `frames` shows the closest earlier video.
 - Earshot SFX import categories aligned with the library; louder default SFX cues.
+- `watch` skill (claude-watch, MIT) vendored for reference-video idea mining; patched for captions-only fallback
+  when YouTube refuses the download and free local transcription.
 
 ## 2026-11-28 — studio rebuild
 - Package `src/ytauto` → `src/studio` (modular domains; `python -m ytauto` kept as a shim). Backup branch
