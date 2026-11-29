@@ -258,3 +258,29 @@ def check_visuals(store, frames: list[int], thumb: list[int] | None = None, excl
             block.append(f"{'thumbnail' if kind == 'thumbnail' else 'image'} repeats {vid}")
     return {"block": sorted(set(block)), "review": sorted(set(review)),
             "most_similar": {"video_id": best[1], "share": round(best[0], 2)} if best[1] else None}
+
+
+# ---------------------------------------------------------------- reference videos (owner 2026-11-29)
+# "don't use the same reference for the next video": every reference watched for a video is remembered.
+def reference_key(url: str) -> str:
+    """Canonical key: the YouTube video id when present, else the URL without query/fragment."""
+    m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})", url or "")
+    return f"yt:{m.group(1)}" if m else (url or "").split("#")[0].split("?")[0].rstrip("/").lower()
+
+
+def used_references(store) -> dict[str, str]:
+    """reference key -> video id that already used it."""
+    return {r.get("key", "")[len("reference:"):]: r.get("video_id", "") for r in store.rows("ContentMemory")
+            if r.get("kind") == "reference"}
+
+
+def record_reference(store, video_id: str, url: str) -> dict:
+    """Record a reference for this video. Refuses one already used by a different video."""
+    key = reference_key(url)
+    prev = used_references(store).get(key)
+    if prev and prev != video_id:
+        return {"ok": False, "error": f"reference already used for {prev}; pick a different reference video"}
+    if not prev:
+        store.append("ContentMemory", {"recorded_at": iso(utcnow()), "video_id": video_id, "kind": "reference",
+                                       "key": f"reference:{key}", "fingerprint": "", "text": url[:500]})
+    return {"ok": True, "key": key}

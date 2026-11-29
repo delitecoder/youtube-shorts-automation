@@ -66,6 +66,21 @@ def cmd_experiment(ctx, a) -> int:
     return 0
 
 
+def cmd_reference(ctx, a) -> int:
+    """Reference videos: --list (already used: give to the researcher to avoid) | --add URL --video-id V."""
+    if a.add:
+        if not a.video_id:
+            out({"ok": False, "error": "--video-id is required with --add"})
+            return 2
+        r = memory.record_reference(ctx.store, a.video_id, a.add)
+        out(r)
+        return 0 if r["ok"] else 2
+    used = memory.used_references(ctx.store)
+    out({"ok": True, "used": [{"key": k, "video_id": v} for k, v in sorted(used.items())],
+         "note": "never reuse these as references for a new video"})
+    return 0
+
+
 def cmd_facts(ctx, a) -> int:
     n = factmod.refresh(ctx.store)
     latest = factmod.latest(ctx.store)
@@ -83,3 +98,5 @@ def register(sub) -> None:
     p = sub.add_parser("experiment", help="list | evaluate controlled experiments")
     p.add_argument("action", choices=["list", "evaluate"])
     sub.add_parser("facts", help="refresh VideoFacts from analytics snapshots (unknown != 0)")
+    p = sub.add_parser("reference", help="reference videos already used (--list) or record one (--add URL --video-id)")
+    p.add_argument("--add"); p.add_argument("--video-id"); p.add_argument("--list", action="store_true")

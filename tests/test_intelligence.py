@@ -201,3 +201,12 @@ def test_any_single_repeated_frame_or_image_blocks_and_blank_frames_are_ignored(
     assert any("twice in this video" in x for x in dup["block"])
     from PIL import Image
     assert content._detail(Image.new("RGB", (100, 100), (10, 10, 10))) < content.MIN_DETAIL_STD
+
+
+def test_reference_video_is_never_reused_for_another_video(store):
+    assert content.reference_key("https://www.youtube.com/shorts/abcdefghijk?feature=share") == "yt:abcdefghijk"
+    assert content.record_reference(store, "VIDEO-20261129-001", "https://youtu.be/abcdefghijk")["ok"]
+    assert content.record_reference(store, "VIDEO-20261129-001", "https://www.youtube.com/watch?v=abcdefghijk")["ok"]
+    again = content.record_reference(store, "VIDEO-20261130-001", "https://www.youtube.com/watch?v=abcdefghijk&t=3")
+    assert not again["ok"] and "VIDEO-20261129-001" in again["error"]
+    assert content.used_references(store) == {"yt:abcdefghijk": "VIDEO-20261129-001"}

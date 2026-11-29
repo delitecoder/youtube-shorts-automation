@@ -58,7 +58,8 @@ blogs). Give every fact an id, a status and, for high-impact or disputed claims,
 research-verifier must sign them off before scripting). Never invent numbers, quotes, dates or benchmarks.
 
 REFERENCE VIDEOS (owner 2026-11-29, ALWAYS): also return "reference_videos": 2–3 YouTube URLs of the
-best-performing recent videos/Shorts on this exact topic (high views, last 12 months), each
+best-performing recent videos/Shorts on this exact topic (high views, last 12 months), NEVER one in the
+caller's list of already-used references, each
 {"url", "title", "channel", "why": "what seems to make it work"}. The orchestrator runs the `watch` skill
 (yt-dlp + frames + transcript) on them and turns the working ideas into style notes. Ideas only: never
 copy their script, footage, music or look.

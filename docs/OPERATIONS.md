@@ -93,7 +93,9 @@ belong to a different Python than `python` in fresh containers). Work files go i
      exact search terms viewers used to find us, the videos YouTube suggests us next to, and the
      best/weakest videos per format. If `insights.available` is false (no data yet), say so in the
      summary and continue with the theme.
-5. **researcher** (haiku) → `research.json` (includes `reference_videos`). ALWAYS then run
+5. **researcher** (haiku): give it `python -m studio reference --list` (references already used: NEVER reuse
+   one) → `research.json` (includes `reference_videos`). Record each with
+   `python -m studio reference --add <url> --video-id <id>` (refuses a used one: ask for another). ALWAYS then run
    `bash .claude/skills/watch/watch.sh <url> --mode hook --effort low` on each reference video, read its frames +
    transcript, and record 1–3 working ideas with `style-note --add` before the storywriter starts
    (yt-dlp download; captions only if YouTube refuses — never bypass). researcher output continues: (give it the day's `theme` and ResearchHistory topic_keys to avoid) →

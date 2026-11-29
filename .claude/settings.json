@@ -3,6 +3,12 @@
   "env": {
     "PYTHONPATH": "src"
   },
+  "permissions": {
+    "allow": [
+      "Bash(yt-dlp *)",
+      "Bash(bash .claude/skills/watch/watch.sh *)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {"hooks": [{"type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.py\" SessionStart", "timeout": 90}]}
