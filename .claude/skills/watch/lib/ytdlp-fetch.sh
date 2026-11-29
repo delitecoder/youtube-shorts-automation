@@ -11,7 +11,7 @@ if [[ -f "$INPUT" ]]; then
   exit 0
 fi
 
-yt-dlp \
+yt-dlp --js-runtimes node \
   --no-playlist \
   --write-auto-subs --write-subs \
   --sub-langs "en,en-orig" --no-abort-on-error \

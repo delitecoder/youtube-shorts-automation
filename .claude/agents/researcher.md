@@ -57,6 +57,12 @@ celebrity, trailer, sports or politics topics are rejected unless you state a su
 blogs). Give every fact an id, a status and, for high-impact or disputed claims, `"high_impact": true` (the
 research-verifier must sign them off before scripting). Never invent numbers, quotes, dates or benchmarks.
 
+REFERENCE VIDEOS (owner 2026-11-29, ALWAYS): also return "reference_videos": 2–3 YouTube URLs of the
+best-performing recent videos/Shorts on this exact topic (high views, last 12 months), each
+{"url", "title", "channel", "why": "what seems to make it work"}. The orchestrator runs the `watch` skill
+(yt-dlp + frames + transcript) on them and turns the working ideas into style notes. Ideas only: never
+copy their script, footage, music or look.
+
 Return ONLY this JSON (no prose), schema 2:
 {"schema": 2, "topic": "...", "topic_key": "kebab-case", "category": "<allowed category>", "theme": "<lane key>",
  "domain": "<one of config/app.yaml editorial.allowed_domains>", "angle": "one-sentence story angle",

@@ -200,6 +200,10 @@ def cmd_resolve_images(ctx: Ctx, a) -> int:
     credits_path = wd / "image_credits.json"
     credits = json.loads(credits_path.read_text()) if credits_path.exists() else []
     report = []
+    used = [int(x, 16) for r in ctx.store.rows("ContentMemory") if r.get("kind") in ("images", "frames")
+            for x in (r.get("fingerprint") or "").split(",") if x]
+    from studio.memory.content import image_hashes
+    used += image_hashes([x for x in (wd / "assets").glob("scene*.*")])
     for i, s in enumerate(sb["scenes"], 1):
         v = s["visual"]
         if v["type"] != "image" or (v.get("asset") and (wd / "assets" / Path(v["asset"]).name).exists()):
@@ -213,9 +217,10 @@ def cmd_resolve_images(ctx: Ctx, a) -> int:
                 report.append({"scene": i, "warning": f"{search.__name__}: {str(e)[:120]}"})
             if len(cands) >= 4:
                 break
-        best, notes = im.choose(q, cands, wd, f"scene{i}", session, describer, detector=detector) if cands else (None, [])
+        best, notes = im.choose(q, cands, wd, f"scene{i}", session, describer, detector=detector, used=used) if cands else (None, [])
         if best:
             v["asset"] = best.file
+            used += image_hashes([wd / "assets" / best.file])
             v.setdefault("caption", "")
             if (best.vision or {}).get("focus"):
                 v["focus"] = best.vision["focus"]      # renderer zooms toward this box

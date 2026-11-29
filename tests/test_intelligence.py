@@ -187,3 +187,17 @@ def test_frame_hashes_from_a_real_video(tmp_path):
                     "-pix_fmt", "yuv420p", str(mp4)], check=True)
     hs = content.frame_hashes(mp4, n=4)
     assert len(hs) == 4 and all(isinstance(h, int) for h in hs)
+
+
+def test_any_single_repeated_frame_or_image_blocks_and_blank_frames_are_ignored(store):
+    a = content.dhash(content.content_crop(_frame((20, 40, 90), "circle")))
+    b = content.dhash(content.content_crop(_frame((90, 20, 20), "bars")))
+    content.record_visuals(store, "VIDEO-20261128-001", [a], images=[a])
+    one = content.check_visuals(store, [b] * 23 + [a], exclude_video="VIDEO-20261129-001")
+    assert one["block"]                                   # 1 of 24 frames is enough
+    img = content.check_visuals(store, [b], exclude_video="VIDEO-20261129-001", images=[a])
+    assert any("image repeats" in x for x in img["block"])
+    dup = content.check_visuals(store, [b], exclude_video="VIDEO-20261129-001", images=[b, b])
+    assert any("twice in this video" in x for x in dup["block"])
+    from PIL import Image
+    assert content._detail(Image.new("RGB", (100, 100), (10, 10, 10))) < content.MIN_DETAIL_STD

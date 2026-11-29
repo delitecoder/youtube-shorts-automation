@@ -52,8 +52,10 @@ def cmd_submit(ctx: Ctx, a) -> int:
         errs += [f"originality: {b}" for b in novelty["block"]]
         mp4 = WORK / rec.video_id / f"{rec.video_id}.mp4"
         if mp4.exists():                       # the picture itself must be new, not only the words
+            assets = [x for x in sorted((WORK / rec.video_id / "assets").glob("*"))
+                      if x.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and not x.name.startswith("brand")]
             vis = memory.check_visuals(ctx.store, memory.frame_hashes(mp4), exclude_video=rec.video_id,
-                                       language=language_of(rec.video_id))
+                                       language=language_of(rec.video_id), images=memory.image_hashes(assets))
             errs += [f"originality: {b}" for b in vis["block"]]
             novelty["review"] = novelty["review"] + vis["review"]
     if errs:
@@ -179,7 +181,10 @@ def _remember(ctx: Ctx, rec, sb: dict, meta: dict, qr: dict) -> dict:
         mp4 = WORK / rec.video_id / f"{rec.video_id}.mp4"
         thumbs = sorted((WORK / rec.video_id).glob("thumbnail*.png")) + sorted((WORK / rec.video_id).glob("thumbnail*.jpg"))
         if mp4.exists():
-            n += memory.record_visuals(ctx.store, rec.video_id, memory.frame_hashes(mp4), memory.image_hashes(thumbs[:1]))
+            assets = [x for x in sorted((WORK / rec.video_id / "assets").glob("*"))
+                      if x.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and not x.name.startswith("brand")]
+            n += memory.record_visuals(ctx.store, rec.video_id, memory.frame_hashes(mp4), memory.image_hashes(thumbs[:1]),
+                                       memory.image_hashes(assets))
         return {"ok": True, "memory_rows": n}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}

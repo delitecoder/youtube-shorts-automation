@@ -150,9 +150,10 @@ def check(store, sb: dict, scenes_dir: Path | None = None, music: str = "", excl
 # ---------------------------------------------------------------- visual memory (owner 2026-11-29)
 # "the same images show up again": every video must LOOK new. Sampled frames of each submitted video are
 # stored as 64-bit difference hashes of the content area (brand header and caption band cropped away).
-FRAME_SAMPLES = 12
+FRAME_SAMPLES = 24
 FRAME_MAX_HAMMING = 6          # <= 6 of 64 bits differ: the same picture
-FRAME_BLOCK_SHARE = 0.25       # block when >= 25 % of the frames repeat an earlier video
+FRAME_BLOCK_SHARE = 0.0        # owner 2026-11-29: NO frame or image may repeat an earlier video
+MIN_DETAIL_STD = 8.0           # near-blank frames (fades, solid backgrounds) carry no picture: skipped
 
 
 def dhash(img) -> int:
@@ -192,8 +193,15 @@ def frame_hashes(mp4: Path, n: int = FRAME_SAMPLES) -> list[int]:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(mp4), "-frames:v", "1",
                             "-vf", "scale=270:-2", str(png)], check=False)
             if png.exists():
-                out.append(dhash(content_crop(Image.open(png))))
+                img = content_crop(Image.open(png))
+                if _detail(img) >= MIN_DETAIL_STD:
+                    out.append(dhash(img))
     return out
+
+
+def _detail(img) -> float:
+    import numpy as np
+    return float(np.asarray(img.convert("L").resize((64, 64)), dtype=np.float32).std())
 
 
 def image_hashes(paths: list[Path]) -> list[int]:
@@ -201,9 +209,12 @@ def image_hashes(paths: list[Path]) -> list[int]:
     return [dhash(Image.open(p)) for p in paths if Path(p).exists()]
 
 
-def record_visuals(store, video_id: str, frames: list[int], thumb: list[int] | None = None) -> int:
+def record_visuals(store, video_id: str, frames: list[int], thumb: list[int] | None = None,
+                   images: list[int] | None = None) -> int:
     now = iso(utcnow())
     rows = [("frames", ",".join(format(h, "x") for h in frames))]
+    if images:
+        rows.append(("images", ",".join(format(h, "x") for h in images)))
     if thumb:
         rows.append(("thumbnail", ",".join(format(h, "x") for h in thumb)))
     for kind, fp in rows:
@@ -213,7 +224,7 @@ def record_visuals(store, video_id: str, frames: list[int], thumb: list[int] | N
 
 
 def check_visuals(store, frames: list[int], thumb: list[int] | None = None, exclude_video: str = "",
-                  language: str = "en") -> dict:
+                  language: str = "en", images: list[int] | None = None) -> dict:
     """Compare a render's frames (and thumbnail) with every earlier video. Tamil versions of the same video
     reuse its picture by design: exempt (they are submitted under their own id, never as the English one)."""
     if language != "en":
@@ -221,23 +232,29 @@ def check_visuals(store, frames: list[int], thumb: list[int] | None = None, excl
     base = exclude_video.rsplit("-", 1)[0] if exclude_video else ""
     sibling = {f"{base}-{n:03d}" for n in range(51, 100)} | {f"{base}-{n:03d}" for n in range(151, 200)}
     block, review, best = [], [], (0.0, None)
+    imgs = images or []
+    for i, a in enumerate(imgs):                    # the same picture twice inside this video
+        if any(hamming(a, b) <= FRAME_MAX_HAMMING for b in imgs[i + 1:]):
+            block.append("the same image is used twice in this video")
+            break
     for r in store.rows("ContentMemory"):
         vid, kind = r.get("video_id"), r.get("kind")
-        if vid == exclude_video or vid in sibling or kind not in ("frames", "thumbnail") or not r.get("fingerprint"):
+        if vid == exclude_video or vid in sibling or kind not in ("frames", "thumbnail", "images") \
+                or not r.get("fingerprint"):
             continue
         old = [int(x, 16) for x in r["fingerprint"].split(",") if x]
-        mine = frames if kind == "frames" else (thumb or [])
+        mine = frames if kind == "frames" else (thumb or []) if kind == "thumbnail" else (images or [])
         if not mine or not old:
             continue
         hits = sum(1 for h in mine if min(hamming(h, o) for o in old) <= FRAME_MAX_HAMMING)
         share = hits / len(mine)
         if kind == "frames":
             best = max(best, (share, vid), key=lambda x: x[0])
-            if share >= FRAME_BLOCK_SHARE:
+            if share > FRAME_BLOCK_SHARE:
                 block.append(f"{share:.0%} of the frames repeat {vid} (same pictures; make new visuals)")
             elif hits:
                 review.append(f"{hits} frame(s) look like {vid}")
         elif hits:
-            block.append(f"thumbnail repeats {vid}")
+            block.append(f"{'thumbnail' if kind == 'thumbnail' else 'image'} repeats {vid}")
     return {"block": sorted(set(block)), "review": sorted(set(review)),
             "most_similar": {"video_id": best[1], "share": round(best[0], 2)} if best[1] else None}

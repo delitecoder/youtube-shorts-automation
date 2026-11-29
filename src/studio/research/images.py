@@ -190,7 +190,7 @@ def download(c: Candidate, dest: Path, session) -> str:
 
 
 def choose(query: str, cands: list[Candidate], workdir: Path, name: str, session, describer,
-           max_checks: int = 4, detector=None) -> tuple[Candidate | None, list[str]]:
+           max_checks: int = 4, detector=None, used: list[int] | None = None) -> tuple[Candidate | None, list[str]]:
     """Rank by metadata, then let the local vision model verify the top few."""
     notes: list[str] = []
     for c in cands:
@@ -206,6 +206,12 @@ def choose(query: str, cands: list[Candidate], workdir: Path, name: str, session
         except Exception as e:  # noqa: BLE001
             notes.append(f"download failed: {c.page_url}: {str(e)[:80]}")
             continue
+        if used:                               # owner 2026-11-29: never show a picture twice
+            from studio.memory.content import FRAME_MAX_HAMMING, hamming, image_hashes
+            h = image_hashes([p])
+            if h and any(hamming(h[0], u) <= FRAME_MAX_HAMMING for u in used):
+                notes.append(f"rejected: already used in an earlier video or scene: {c.page_url}")
+                continue
         v = describer.describe(p, query)
         if detector is not None:
             try:
