@@ -24,3 +24,4 @@ yolov8*.pt
 pipeline_token.json
 publisher_token.json
 node_modules/
+.impeccable/
