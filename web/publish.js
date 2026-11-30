@@ -1,0 +1,192 @@
+/* Publish queue screen. Mirrors src/studio/content/publish_queue.py. Uses window.Studio from app.js.
+ * Flow: draft -> ready -> publish_requested (owner clicks Publish) -> uploaded.
+ * Upload = YouTube resumable upload with status private + publishAt (YouTube publishes at that time).
+ * A failed upload ends in needs_manual_review and is never retried automatically (rules.md section 6).
+ */
+(function () {
+  "use strict";
+  const S = () => window.Studio;
+  const $ = (id) => document.getElementById(id);
+  const UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
+  const TITLE_MAX = 100, TAGS_MAX_CHARS = 500;
+  const STATES = { draft: "Draft", ready: "Ready", publish_requested: "Publish requested", uploaded: "Uploaded", needs_manual_review: "Needs review" };
+  const EDITABLE = new Set(["draft", "ready", "publish_requested"]);
+
+  // ---------- pure rules (same as publish_queue.py)
+  function problemsToReady(it) {
+    const p = [];
+    if (!it.title || !it.title.trim()) p.push("title is empty");
+    if (it.title && it.title.length > TITLE_MAX) p.push(`title over ${TITLE_MAX} characters`);
+    if (!it.thumbnail_id) p.push("thumbnail is missing");
+    return p;
+  }
+  function problemsToPublish(it, now) {
+    const p = problemsToReady(it);
+    if (it.state !== "ready") p.push(`video must be Ready (is ${STATES[it.state] || it.state})`);
+    if (!it.publish_at) p.push("choose a schedule time");
+    else if (new Date(it.publish_at) <= now) p.push("scheduled time is in the past");
+    if (it.tags && it.tags.join(",").length > TAGS_MAX_CHARS) p.push(`tags exceed ${TAGS_MAX_CHARS} characters`);
+    return p;
+  }
+
+  // ---------- queue state in Drive queue.json
+  async function loadQueue() {
+    const q = await S().readJsonByName("queue.json", { items: {} });
+    return { id: q.id, items: (q.data && q.data.items) || {} };
+  }
+  async function saveQueue(items) {
+    await S().writeJsonByName("queue.json", { items, saved_at: new Date().toISOString() });
+  }
+
+  async function listVideos() {
+    const q = `'${S().folders().videos}' in parents and trashed=false and mimeType contains 'video/'`;
+    const d = await S().api(`${S().DRIVE}/files?q=${encodeURIComponent(q)}&fields=files(id,name,size,createdTime)&orderBy=createdTime desc&pageSize=100`);
+    return d.files || [];
+  }
+
+  function field(labelText, node) {
+    const wrap = S().el("div", "", "");
+    wrap.appendChild(S().el("label", labelText));
+    wrap.appendChild(node);
+    return wrap;
+  }
+
+  async function render() {
+    const box = $("publishList");
+    box.textContent = "Loading…";
+    const [videos, q] = await Promise.all([listVideos(), loadQueue()]);
+    box.textContent = "";
+    if (!videos.length) { box.textContent = "No rendered videos in Drive videos/ yet."; return; }
+    videos.forEach((v) => {
+      const it = q.items[v.id] || { video_id: v.id, name: v.name, title: "", description: "", tags: [], thumbnail_id: "", publish_at: "", state: "draft", history: [] };
+      box.appendChild(card(it, q));
+    });
+  }
+
+  function card(it, q) {
+    const c = S().el("div", "", "card");
+    const head = S().el("div", "", "row spread");
+    head.appendChild(S().el("b", it.name || it.video_id));
+    const pill = S().el("span", STATES[it.state] || it.state, "pill " + (it.state === "uploaded" ? "ok" : it.state === "needs_manual_review" ? "bad" : ""));
+    head.appendChild(pill);
+    c.appendChild(head);
+    if (it.error) c.appendChild(S().el("div", "Error: " + it.error, "muted"));
+    if (it.youtube_id) c.appendChild(S().el("div", "YouTube ID: " + it.youtube_id, "muted"));
+
+    const editable = !it.state || EDITABLE.has(it.state);
+    const title = Object.assign(document.createElement("input"), { value: it.title || "", maxLength: TITLE_MAX, disabled: !editable });
+    const desc = Object.assign(document.createElement("textarea"), { value: it.description || "", disabled: !editable });
+    const tags = Object.assign(document.createElement("input"), { value: (it.tags || []).join(", "), disabled: !editable });
+    const when = Object.assign(document.createElement("input"), { type: "datetime-local", value: toLocalInput(it.publish_at), disabled: !editable });
+    const thumbInput = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
+    c.appendChild(field("Title", title));
+    c.appendChild(field("Description", desc));
+    c.appendChild(field("Tags (comma separated)", tags));
+    c.appendChild(field("Publish at (your time)", when));
+    c.appendChild(field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput));
+
+    const row = S().el("div", "", "row");
+    row.style.marginTop = "10px";
+    const save = S().el("button", "Save", "ghost");
+    save.disabled = !editable;
+    save.onclick = () => guard(async () => {
+      const next = Object.assign({}, it, {
+        title: title.value.trim(), description: desc.value, tags: tags.value.split(",").map((t) => t.trim()).filter(Boolean),
+        publish_at: when.value ? new Date(when.value).toISOString() : "",
+      });
+      if (thumbInput.files[0]) next.thumbnail_id = await uploadThumb(it.video_id, thumbInput.files[0]);
+      await put(next, "edited");
+      S().msg("Saved");
+    });
+    const readyBtn = S().el("button", "Mark ready", "ghost");
+    readyBtn.disabled = it.state !== "draft";
+    readyBtn.onclick = () => guard(async () => {
+      const probs = problemsToReady(it);
+      if (probs.length) return S().msg(probs.join("; "));
+      await put(Object.assign({}, it, { state: "ready" }), "ready");
+    });
+    const pubBtn = S().el("button", "Publish", "btn");
+    pubBtn.disabled = it.state !== "ready";
+    pubBtn.onclick = () => guard(() => publish(it));
+    const cancelBtn = S().el("button", "Cancel publish", "ghost");
+    cancelBtn.disabled = it.state !== "publish_requested";
+    cancelBtn.onclick = () => guard(async () => put(Object.assign({}, it, { state: "ready" }), "publish cancelled"));
+    [save, readyBtn, pubBtn, cancelBtn].forEach((b) => row.appendChild(b));
+    c.appendChild(row);
+    return c;
+  }
+
+  async function put(it, note) {
+    const q = await loadQueue();
+    const history = (it.history || []).concat([`${new Date().toISOString()} ${note}`]);
+    q.items[it.video_id] = Object.assign({}, it, { history });
+    await saveQueue(q.items);
+    await render();
+  }
+
+  function guard(fn) { Promise.resolve().then(fn).catch((e) => S().msg(e.message || String(e))); }
+
+  // ---------- Publish: the owner's click. Only path that uploads.
+  async function publish(it) {
+    const probs = problemsToPublish(it, new Date());
+    if (probs.length) return S().msg(probs.join("; "));
+    const when = new Date(it.publish_at).toLocaleString();
+    if (!window.confirm(`Upload "${it.title}" to YouTube as private and publish it at ${when}?`)) return;
+    await put(Object.assign({}, it, { state: "publish_requested" }), "publish requested by owner");
+    let current = Object.assign({}, it, { state: "publish_requested" });
+    try {
+      const videoId = await uploadVideo(current);
+      await thumbSet(videoId, current.thumbnail_id);
+      await put(Object.assign({}, current, { state: "uploaded", youtube_id: videoId, error: "" }), "uploaded");
+      S().msg("Uploaded. YouTube will publish at the scheduled time.");
+    } catch (e) {
+      // no automatic retry: the owner decides what to do next (rules.md section 6)
+      await put(Object.assign({}, current, { state: "needs_manual_review", error: String(e.message || e).slice(0, 300) }), "upload failed");
+      S().msg("Upload failed; marked for manual review. Nothing was retried.");
+    }
+  }
+
+  async function uploadVideo(it) {
+    const blobRes = await fetch(`${S().DRIVE}/files/${it.video_id}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } });
+    if (!blobRes.ok) throw new Error("could not read the video from Drive");
+    const blob = await blobRes.blob();
+    const meta = {
+      snippet: { title: it.title, description: it.description || "", tags: it.tags || [], categoryId: "28" },
+      status: { privacyStatus: "private", publishAt: new Date(it.publish_at).toISOString(), selfDeclaredMadeForKids: false },
+    };
+    const init = await fetch(UPLOAD_URL, { method: "POST", headers: {
+      Authorization: "Bearer " + S().token(), "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": blob.type || "video/mp4", "X-Upload-Content-Length": String(blob.size) },
+      body: JSON.stringify(meta) });
+    if (!init.ok) throw new Error(`YouTube upload start failed: ${init.status}`);
+    const loc = init.headers.get("Location");
+    if (!loc) throw new Error("YouTube did not return an upload location");
+    const done = await fetch(loc, { method: "PUT", headers: { Authorization: "Bearer " + S().token() }, body: blob });
+    if (!done.ok) throw new Error(`YouTube upload failed: ${done.status}`);
+    const j = await done.json();
+    return j.id;
+  }
+
+  async function thumbSet(videoId, thumbId) {
+    if (!thumbId) return;
+    const blobRes = await fetch(`${S().DRIVE}/files/${thumbId}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } });
+    const blob = await blobRes.blob();
+    const r = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}&uploadType=media`,
+      { method: "POST", headers: { Authorization: "Bearer " + S().token(), "Content-Type": blob.type || "image/png" }, body: blob });
+    if (!r.ok) throw new Error(`thumbnail upload failed: ${r.status}`);
+  }
+
+  async function uploadThumb(videoId, file) {
+    const thumbs = await S().ensureFolder("thumbnails", S().folders().root);
+    const f = await S().uploadNew(`thumb-${videoId}-${Date.now()}-${file.name}`, thumbs, file.type || "image/png", file);
+    return f.id;
+  }
+
+  function toLocalInput(iso) {
+    if (!iso) return "";
+    const d = new Date(iso); const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  window.StudioPublish = { render, problemsToReady, problemsToPublish };
+})();

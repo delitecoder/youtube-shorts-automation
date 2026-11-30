@@ -273,7 +273,7 @@
   function show(page) {
     document.querySelectorAll("[data-page]").forEach((s) => s.classList.toggle("hidden", s.dataset.page !== page));
     document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === page ? "page" : "false"));
-    const run = { home: loadHome, content: loadContent, videos: loadVideos, live: loadLive, feedback: async () => { await loadVideos(); await loadLearnings(); }, settings: loadSettings };
+    const run = { home: loadHome, content: loadContent, videos: loadVideos, publish: () => window.StudioPublish.render(), live: loadLive, feedback: async () => { await loadVideos(); await loadLearnings(); }, settings: loadSettings };
     (run[page] || (() => {}))().catch((e) => msg(e.message));
   }
   async function onSignedIn() {
@@ -283,6 +283,13 @@
       await loadFolders(); await loadSettings(); schedulePoll(); show("home");
     } catch (e) { msg(e.message); }
   }
+
+  // ---------- shared helpers for publish.js
+  window.Studio = {
+    api, msg, el, fmtT, token: () => token, folders: () => folders,
+    readJsonByName, writeJsonByName, uploadNew, findInFolder, ensureFolder, DRIVE, UPLOAD,
+    refreshVideos: () => loadVideos(),
+  };
 
   // ---------- wiring
   $("signin").onclick = signIn;

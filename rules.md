@@ -72,9 +72,12 @@ critical rules; a model instruction alone is never treated as a sufficient contr
 3. Keep attribution in the video description and the licence manifest.
 
 ## 6. Approval and publishing
-1. Authenticated email approval is mandatory: the approver replies `APPROVED VIDEO-…`. Replay
-   protection, idempotency, state validation and authorisation checks stay in place
-   (`studio/youtube/approval`, `apps_script/`).
+1. Approval is the owner's explicit **Publish** click in the dashboard, signed in with the owner's Google account
+   (owner decision, 2026-11-30). Only a video in state `publish_requested` may upload, and it uploads as private with
+   the scheduled publish time. Nothing else approves an upload: silence, errors and timeouts are never approval.
+   The email reply path (`APPROVED VIDEO-…`, `studio/youtube/approval`, `apps_script/`) remains valid. Replay
+   protection, idempotency and state validation stay in place. An upload error ends in `needs_manual_review` and is
+   never retried automatically.
 2. Nothing is uploaded, published or promoted unless the owner-only protected settings (`DRY_RUN`,
    `UPLOAD_ENABLED`, `PUBLICATION_ENABLED`, `PROMOTION_ENABLED`) explicitly allow it. Development and test
    runs never publish. A successful render is never permission to publish.

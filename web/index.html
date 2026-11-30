@@ -16,7 +16,7 @@ header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px 
 h1{font-size:17px;margin:0}
 h2{font-size:15px;margin:0 0 8px}
 main{padding:16px;max-width:720px;margin:0 auto;padding-bottom:88px}
-nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;border:0;color:var(--muted);padding:10px 2px;font-size:12px}
 nav button[aria-current="page"]{color:var(--accent);font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
@@ -94,6 +94,14 @@ video{width:100%;border-radius:10px;background:#000;max-height:70vh}
     <div class="card"><h2>Rendered videos</h2><div id="videoList" class="muted">Loading…</div></div>
   </section>
 
+  <!-- Publish queue: nothing uploads until Publish is clicked -->
+  <section data-page="publish" class="hidden">
+    <div class="card"><h2>Publish queue</h2>
+      <p class="muted">Edit title, description, tags, thumbnail and schedule here. Publish uploads the video to YouTube as private and YouTube publishes it at the scheduled time. A failed upload is not retried automatically.</p>
+    </div>
+    <div id="publishList" class="muted">Loading…</div>
+  </section>
+
   <!-- Comments and live stats -->
   <section data-page="live" class="hidden">
     <div class="card">
@@ -148,6 +156,7 @@ video{width:100%;border-radius:10px;background:#000;max-height:70vh}
   <button data-tab="home" aria-current="page">Home</button>
   <button data-tab="content">Content</button>
   <button data-tab="videos">Videos</button>
+  <button data-tab="publish">Publish</button>
   <button data-tab="live">Live</button>
   <button data-tab="feedback">Feedback</button>
   <button data-tab="settings">Settings</button>
@@ -157,5 +166,6 @@ video{width:100%;border-radius:10px;background:#000;max-height:70vh}
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="app.js"></script>
+<script src="publish.js"></script>
 </body>
 </html>

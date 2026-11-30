@@ -6,7 +6,8 @@ authorisation in chat (a hook blocks edits otherwise; `tests/test_rules_file.py`
 Resuming? The SessionStart hook prints the durable checkpoint; trust it over memory (docs/RECOVERY.md).
 
 ## Hard rules (never break)
-- **Nothing is uploaded or published without the approver's authenticated email reply** (`APPROVED VIDEO-…`).
+- **Nothing is uploaded or published without the owner's Publish click in the dashboard** (rules.md §6.1), or the
+  approver's authenticated email reply (`APPROVED VIDEO-…`). Silence, errors and timeouts are never approval.
   This session has no YouTube write permission; only the owner's Apps Script / Cloud Run publisher does,
   after re-validating the approval. Never work around it. `studio approve` is read-only.
 - Never change `DRY_RUN`, `UPLOAD_ENABLED`, `PUBLICATION_ENABLED`, `PROMOTION_ENABLED` without explicit

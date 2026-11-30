@@ -207,3 +207,42 @@ def test_cancel_returns_to_ready_and_title_limits_enforced():
         pq.edit(_ready_item(), title="x" * 101)
     with pytest.raises(ValueError):
         pq.edit(_ready_item(), publish_at=datetime(2026, 12, 3, 10, 0))   # naive time rejected
+
+
+# ---------- Storywriter brief checks (SEO, viral hooks, thumbnails)
+from studio.content import creative
+
+
+def _brief(**over):
+    b = {"format": "short",
+         "seo": {"title_options": ["Why caches make apps fast"], "description": "A short tour of caching.",
+                 "tags": ["cache", "system design"], "hashtags": ["#Shorts", "#tech"]},
+         "hooks": ["Your app is slow for one reason."],
+         "thumbnail_prompts": ["close-up of a glowing cache", "split screen fast vs slow", "bold arrow over a server"]}
+    b.update(over)
+    return b
+
+
+def test_good_brief_passes_and_style_rules_apply():
+    assert creative.check_brief(_brief(), today_style="anime", previous_style="pixel_art") == []
+    assert "style repeats the previous day" in creative.check_brief(_brief(), "anime", previous_style="anime")[0]
+
+
+def test_brief_catches_seo_and_thumbnail_problems():
+    bad = _brief(seo={"title_options": ["x" * 101], "description": "", "tags": [], "hashtags": ["#tech"]},
+                 thumbnail_prompts=["only one"])
+    problems = creative.check_brief(bad, "anime")
+    assert any("over 100" in p for p in problems)
+    assert any("#Shorts" in p for p in problems)
+    assert any("thumbnail prompts" in p for p in problems)
+
+
+def test_brief_rejects_filler_and_unknown_style():
+    filler = _brief(hooks=["In today's fast-paced world, caches matter."])
+    problems = creative.check_brief(filler, "not_a_style")
+    assert any("filler" in p for p in problems) and any("unknown style" in p for p in problems)
+
+
+def test_build_prompt_includes_style_and_owner_notes():
+    p = creative.build_prompt("Caches", "They store copies", "anime", ["Slow intro"])
+    assert "anime" in p and "Slow intro" in p and "thumbnail_prompts" in p

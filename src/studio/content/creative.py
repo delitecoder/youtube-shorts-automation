@@ -1,0 +1,67 @@
+"""Storywriter brief: SEO, viral hooks, thumbnail and image prompts for one video.
+
+The writing itself is done by the storywriter agent (Sonnet) with the prompt built here. This module
+checks the agent's JSON before anything reaches the dashboard, so an over-long title or a missing
+thumbnail prompt is caught early. Nothing here calls a paid model.
+"""
+from __future__ import annotations
+
+from studio.content.style import STYLES
+
+TITLE_MAX = 100
+DESCRIPTION_MAX = 5000
+TAGS_MAX_CHARS = 500
+THUMB_MIN = 3
+IMAGE_PROMPTS_MIN = 1
+BANNED = ("as an ai", "in today's fast-paced", "unlock the power", "game-changer", "dive into")
+
+
+def build_prompt(title: str, content: str, style: str, owner_notes: list[str], format_: str = "short") -> str:
+    notes = "\n".join(f"- {n}" for n in owner_notes) or "- none yet"
+    return (
+        f"Format: {format_} (English only). Owner title idea: {title}\n"
+        f"Owner content: {content}\n"
+        f"Visual style for this video: {style} (do not use any other style family)\n"
+        f"Owner feedback to apply:\n{notes}\n"
+        "Return JSON with: seo {title_options (3, each <=100 chars), description, tags, hashtags},"
+        " hooks (3 viral openings, first 2 seconds), thumbnail_prompts (3 image prompts, each with"
+        " a different composition), image_prompts (one per scene), background_prompts (1-3)."
+        " Facts must come from verified research. No invented numbers. No filler phrases."
+    )
+
+
+def check_brief(brief: dict, today_style: str, previous_style: str | None = None) -> list[str]:
+    """Return a list of problems (empty = the brief is usable)."""
+    problems: list[str] = []
+    seo = brief.get("seo") or {}
+    titles = seo.get("title_options") or []
+    if len(titles) < 1:
+        problems.append("seo.title_options is empty")
+    for t in titles:
+        if not (0 < len(t) <= TITLE_MAX):
+            problems.append(f"title over {TITLE_MAX} characters: {t[:30]}...")
+    desc = seo.get("description") or ""
+    if len(desc) > DESCRIPTION_MAX:
+        problems.append("description too long")
+    tags_len = sum(len(t) + 1 for t in seo.get("tags") or [])
+    if tags_len > TAGS_MAX_CHARS:
+        problems.append(f"tags exceed {TAGS_MAX_CHARS} characters")
+    if format_hint(brief) == "short" and "#Shorts" not in (seo.get("hashtags") or []):
+        problems.append("Shorts need #Shorts in hashtags")
+    if len(brief.get("thumbnail_prompts") or []) < THUMB_MIN:
+        problems.append(f"need at least {THUMB_MIN} thumbnail prompts")
+    if len(brief.get("hooks") or []) < 1:
+        problems.append("need at least one viral hook")
+    if today_style not in STYLES:
+        problems.append(f"unknown style {today_style!r}")
+    if previous_style is not None and today_style == previous_style:
+        problems.append("style repeats the previous day")
+    text = " ".join([desc, *titles, *(brief.get("hooks") or [])]).lower()
+    for phrase in BANNED:
+        if phrase in text:
+            problems.append(f"filler phrase found: {phrase!r}")
+    return problems
+
+
+def format_hint(brief: dict) -> str:
+    return brief.get("format", "short")
