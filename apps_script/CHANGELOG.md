@@ -2,6 +2,15 @@
 
 The owner updates the script; Claude never pushes it. Newest first. Each entry = one SCRIPT_VERSION.
 
+## 2026.11.30-1
+- **Content reminders (reminders.gs):** Gmail reminder 5 h before each slot in the Drive `Content` sheet, and a
+  Drive `notifications.json` entry the dashboard shows. Runs every 10 minutes; each date is sent once.
+- **Archive notice:** one email and one notification when a video in Drive `videos/` is 30 days old. Never deletes;
+  deletion happens only from the dashboard when the owner set "Delete archived videos" to Automatic.
+- `setupReminderTriggers()` creates the two triggers. Owner runs it once. Script properties needed:
+  CONTENT_SHEET_ID, ROOT_FOLDER_ID, OWNER_EMAIL.
+- Approval logic unchanged.
+
 ## 2026.11.28-1
 - **Playlists:** after an approved upload the video is added to its subject playlist (English and
   Tamil separate). Playlists are found by a hidden marker in their description, so nothing is

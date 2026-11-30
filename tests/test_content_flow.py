@@ -1,0 +1,209 @@
+"""Owner content flow: Content queue, reminders, styles, feedback, archive, comment replies, assembly."""
+from datetime import date, datetime, timedelta
+import shutil
+import subprocess
+
+import pytest
+from PIL import Image
+
+from studio.content import archive, build, comments, feedback, queue, settings, style
+
+IST = queue.IST
+
+
+# ---------- Content queue and reminder timing
+HEADER = ["date", "title", "content"]
+
+
+def test_parse_rows_reports_bad_rows_and_skips_blank():
+    rows, problems = queue.parse_rows([HEADER,
+                                       ["2026-12-01", "Caching", "Why caches help"],
+                                       ["", "", ""],
+                                       ["01/12/2026", "Bad date", "x"],
+                                       ["2026-12-02", "", "no title"]])
+    assert [r.title for r in rows] == ["Caching"] and rows[0].row == 2
+    assert any("YYYY-MM-DD" in p for p in problems) and any("title is empty" in p for p in problems)
+
+
+def test_reminder_is_five_hours_before_the_slot_in_ist():
+    d = date(2026, 12, 1)
+    assert queue.reminder_at(d) == datetime(2026, 12, 1, 5, 0, tzinfo=IST)
+    assert queue.slot_at(d) == datetime(2026, 12, 1, 10, 0, tzinfo=IST)
+
+
+def test_due_reminders_only_inside_window_before_slot():
+    rows = [queue.Row(2, date(2026, 12, 1), "A", "")]
+    assert queue.due_reminders(rows, datetime(2026, 12, 1, 4, 59, tzinfo=IST)) == []
+    assert queue.due_reminders(rows, datetime(2026, 12, 1, 5, 5, tzinfo=IST)) == rows
+    assert queue.due_reminders(rows, datetime(2026, 12, 1, 5, 20, tzinfo=IST)) == []   # window passed
+    assert queue.due_reminders(rows, datetime(2026, 12, 1, 10, 0, tzinfo=IST)) == []   # slot started
+
+
+def test_next_row_is_earliest_upcoming():
+    rows = [queue.Row(3, date(2026, 12, 5), "B", ""), queue.Row(2, date(2026, 12, 2), "A", ""),
+            queue.Row(4, date(2026, 11, 20), "Old", "")]
+    assert queue.next_row(rows, date(2026, 12, 1)).title == "A"
+    assert queue.next_row([], date(2026, 12, 1)) is None
+
+
+# ---------- Settings (Default / Automatic switches)
+def test_settings_defaults_and_validation():
+    s = settings.load(None)
+    assert s == {"replies": "default", "delete": "default", "voice": "record", "poll_minutes": 5}
+    assert settings.load({"replies": "automatic", "unknown": 1})["replies"] == "automatic"
+    with pytest.raises(ValueError):
+        settings.load({"replies": "sometimes"})
+    with pytest.raises(ValueError):
+        settings.load({"poll_minutes": 2})
+
+
+# ---------- Styles: never the previous day's, never an earlier one
+def test_style_never_repeats_previous_or_earlier():
+    history = []
+    day = date(2026, 12, 1)
+    for _ in range(len(style.STYLES)):
+        s = style.pick_style(day, history)
+        assert s not in {h[1] for h in history}
+        history.append((day, s))
+        day += timedelta(days=1)
+    with pytest.raises(style.NoFreshStyle):
+        style.pick_style(day, history)
+
+
+def test_style_is_deterministic_for_a_day():
+    assert style.pick_style(date(2026, 12, 1), []) == style.pick_style(date(2026, 12, 1), [])
+
+
+# ---------- Feedback becomes learnings and brief notes
+def test_feedback_to_learnings_and_notes():
+    items = [{"at": "2026-12-02", "video": "V2", "rating": "1", "text": "Slow intro"},
+             {"at": "2026-12-01", "video": "V1", "rating": "5", "text": "  "},
+             {"at": "2026-12-03", "video": "V3", "rating": "9", "text": "More diagrams"}]
+    learn = feedback.learnings_from_feedback(items)
+    assert [l["change"] for l in learn] == ["Slow intro", "More diagrams"]
+    assert learn[0]["rating"] == 1 and learn[1]["rating"] is None
+    assert feedback.brief_notes(learn, limit=1) == ["More diagrams"]
+
+
+# ---------- Archive: notify once; delete only when Automatic
+def test_archive_notifies_after_30_days_and_never_deletes_by_default():
+    now = datetime(2026, 12, 31, tzinfo=IST)
+    vids = [{"id": "a", "name": "old.mp4", "uploaded_at": now - timedelta(days=31)},
+            {"id": "b", "name": "new.mp4", "uploaded_at": now - timedelta(days=3)}]
+    acts = archive.archive_actions(vids, now, settings.load(None), notified=set())
+    assert acts == [{"action": "notify", "id": "a", "name": "old.mp4"}]
+    assert archive.archive_actions(vids, now, settings.load(None), notified={"a"}) == []
+
+
+def test_archive_deletes_only_when_owner_set_automatic():
+    now = datetime(2026, 12, 31, tzinfo=IST)
+    vids = [{"id": "a", "name": "old.mp4", "uploaded_at": now - timedelta(days=40)}]
+    acts = archive.archive_actions(vids, now, settings.load({"delete": "automatic"}), notified={"a"})
+    assert acts == [{"action": "delete", "id": "a", "name": "old.mp4"}]
+
+
+# ---------- Comment replies: draft by default; never posted by this module
+def test_default_mode_drafts_and_never_posts():
+    d = comments.reply_decision({"author": "Asha", "text": "How does this work?"}, settings.load(None))
+    assert d["action"] == "draft" and d["reply"].startswith("Thanks Asha!") and "question" in d["reply"]
+
+
+def test_automatic_mode_marks_post_and_empty_comments_skip():
+    d = comments.reply_decision({"author": "", "text": "Nice"}, settings.load({"replies": "automatic"}))
+    assert d["action"] == "post" and d["reply"].startswith("Thanks for watching")
+    assert comments.reply_decision({"text": "  "}, settings.load(None))["action"] == "skip"
+
+
+def test_reply_never_exceeds_limit():
+    long_name = "x" * 900
+    assert len(comments.draft_reply({"author": long_name, "text": "ok"})) <= comments.MAX_REPLY_CHARS
+
+
+# ---------- Assembly from resources (ffmpeg)
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+                                  reason="ffmpeg not installed")
+
+
+@needs_ffmpeg
+def test_build_video_from_images_and_narration(tmp_path):
+    folder = tmp_path / "resource" / "2026-12-01"
+    folder.mkdir(parents=True)
+    for i, color in enumerate([(200, 40, 40), (40, 200, 40)]):
+        Image.new("RGB", (640, 360), color).save(folder / f"{i + 1:02d}.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+                    str(folder / "voice.wav")], check=True)
+    images, audio = build.list_resources(folder)
+    assert [p.name for p in images] == ["01.png", "02.png"] and [p.name for p in audio] == ["voice.wav"]
+    out = build.build_video(images, tmp_path / "videos" / "short.mp4", narration=audio[0], seconds_per_image=3)
+    assert out.exists() and out.stat().st_size > 1000
+    # narration (6 s) sets the length, so the video ends with the audio
+    assert abs(build.duration_seconds(out) - 6.0) < 0.5
+
+
+def test_build_rejects_empty_resource_folder(tmp_path):
+    with pytest.raises(ValueError):
+        build.build_video([], tmp_path / "x.mp4")
+
+
+@needs_ffmpeg
+def test_clean_voice_cuts_dead_air_and_keeps_speech(tmp_path):
+    # speech 1 s, dead air 3 s, speech 1 s
+    src = tmp_path / "raw.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "aevalsrc='0.5*sin(2*PI*220*t)*between(t,0,1)+0.5*sin(2*PI*220*t)*between(t,4,5)':s=48000:d=5",
+                    str(src)], check=True)
+    out = build.clean_voice(src, tmp_path / "clean.wav")
+    assert out.exists()
+    d = build.duration_seconds(out)
+    assert d < 3.5   # 3 s of dead air is cut down to a short natural pause
+    assert d > 1.8   # both speech segments are kept
+
+
+# ---------- Publish queue: nothing moves to publish without the owner's click
+from studio.content import publish_queue as pq
+
+NOW = datetime(2026, 12, 1, 9, 0, tzinfo=IST)
+
+
+def _ready_item(**kw):
+    base = dict(video_id="VIDEO-1", title="Caching explained", thumbnail="thumb-1",
+                publish_at=datetime(2026, 12, 2, 10, 0, tzinfo=IST))
+    base.update(kw)
+    item = pq.Item(**base)
+    return pq.mark_ready(item)
+
+
+def test_full_path_needs_a_publish_click_and_stops_there():
+    item = _ready_item()
+    requested = pq.request_publish(item, NOW)
+    assert requested.state == "publish_requested"
+    assert pq.mark_uploaded(requested).state == "uploaded"
+    # nothing moves on its own from ready
+    assert _ready_item().state == "ready"
+
+
+def test_publish_needs_ready_state_title_thumbnail_and_future_time():
+    with pytest.raises(ValueError):
+        pq.mark_ready(pq.Item(video_id="v", title="", thumbnail="t"))
+    with pytest.raises(ValueError):
+        pq.request_publish(pq.Item(video_id="v", title="x", thumbnail="t"), NOW)      # still draft
+    with pytest.raises(ValueError):
+        pq.request_publish(_ready_item(publish_at=datetime(2026, 12, 1, 8, 0, tzinfo=IST)), NOW)
+
+
+def test_edits_allowed_until_uploaded_then_locked():
+    item = _ready_item()
+    edited = pq.edit(item, title="New title", publish_at=datetime(2026, 12, 3, 10, 0, tzinfo=IST))
+    assert edited.title == "New title"
+    uploaded = pq.mark_uploaded(pq.request_publish(item, NOW))
+    with pytest.raises(ValueError):
+        pq.edit(uploaded, title="Too late")
+
+
+def test_cancel_returns_to_ready_and_title_limits_enforced():
+    requested = pq.request_publish(_ready_item(), NOW)
+    assert pq.cancel_publish(requested).state == "ready"
+    with pytest.raises(ValueError):
+        pq.edit(_ready_item(), title="x" * 101)
+    with pytest.raises(ValueError):
+        pq.edit(_ready_item(), publish_at=datetime(2026, 12, 3, 10, 0))   # naive time rejected
