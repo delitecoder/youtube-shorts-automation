@@ -246,3 +246,51 @@ def test_brief_rejects_filler_and_unknown_style():
 def test_build_prompt_includes_style_and_owner_notes():
     p = creative.build_prompt("Caches", "They store copies", "anime", ["Slow intro"])
     assert "anime" in p and "Slow intro" in p and "thumbnail_prompts" in p
+
+
+# ---------- voice setting, video sizes, scene timing
+def test_voice_setting_accepts_auto_and_maps_old_browser_value():
+    assert settings.load({"voice": "auto"})["voice"] == "auto"
+    assert settings.load({"voice": "browser"})["voice"] == "auto"
+
+
+def test_scene_length_fits_narration_with_crossfades():
+    assert abs(build.scene_length(3, 10.0, 0.5) - (10.0 + 1.0) / 3) < 1e-9
+
+
+@needs_ffmpeg
+def test_short_is_vertical_and_three_scenes_match_the_voice(tmp_path):
+    imgs = []
+    for i in range(3):
+        p = tmp_path / f"{i}.png"
+        Image.new("RGB", (800, 600), (40 * i, 90, 160)).save(p)
+        imgs.append(p)
+    voice = tmp_path / "v.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=5", str(voice)], check=True)
+    out = build.build_video(imgs, tmp_path / "s.mp4", narration=voice, width=540, height=960)
+    assert build.video_size(out) == (540, 960)
+    assert abs(build.duration_seconds(out) - 5.0) < 0.5
+
+
+# ---------- Studio Drive guard: never touches files outside the Studio folder
+class _Req:
+    def __init__(self, v): self.v = v
+    def execute(self): return self.v
+
+
+class _Files:
+    META = {"inside": {"id": "inside", "parents": ["ROOT"]}, "outside": {"id": "outside", "parents": ["OTHER"]},
+            "OTHER": {"id": "OTHER", "parents": []}}
+    def get(self, fileId, fields=None): return _Req(self.META[fileId])
+
+
+class _Svc:
+    def files(self): return _Files()
+
+
+def test_studio_drive_refuses_files_outside_the_root():
+    from studio.content.drive_io import OutsideStudio, StudioDrive
+    d = StudioDrive(_Svc(), "ROOT")
+    d.check_inside("inside")
+    with pytest.raises(OutsideStudio):
+        d.check_inside("outside")

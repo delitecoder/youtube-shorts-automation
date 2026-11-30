@@ -1,46 +1,88 @@
-"""Assemble a video from owner resources: still images (one per scene) and an optional narration track.
+"""Assemble a video from owner resources: still images (one per scene) and a narration track.
 
-Deterministic ffmpeg assembly, 1920x1080 by default. Each image is scaled to fit, padded, and held
-for `seconds_per_image`. The narration, if given, sets the length of the video.
+Deterministic ffmpeg assembly. Each image gets slow camera motion (zoom in, zoom out or pan, rotating so
+consecutive scenes never move the same way) and scenes cross-fade into each other. With narration, the
+scene lengths are fitted so the picture ends with the voice. Short = 1080x1920, long = 1920x1080.
 """
 from __future__ import annotations
 
 import subprocess
-import tempfile
 from pathlib import Path
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".webm", ".ogg", ".aac"}
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv"}
+FPS = 30
+SIZES = {"short": (1080, 1920), "long": (1920, 1080)}
+MOTIONS = ("zoom_in", "pan_right", "zoom_out", "pan_left")
 
 
 def list_resources(folder: Path) -> tuple[list[Path], list[Path]]:
     """(images sorted by name, audio files sorted by name) in a resource/<date> folder."""
     files = sorted(p for p in folder.iterdir() if p.is_file())
     images = [p for p in files if p.suffix.lower() in IMAGE_EXTS]
-    audio = [p for p in files if p.suffix.lower() in {".wav", ".mp3", ".m4a", ".webm", ".ogg"}]
+    audio = [p for p in files if p.suffix.lower() in AUDIO_EXTS]
     return images, audio
 
 
+def scene_length(n_images: int, total: float, transition: float) -> float:
+    """Length of each scene so n scenes with (n-1) cross-fades last `total` seconds."""
+    if n_images < 1:
+        raise ValueError("no images")
+    return (total + (n_images - 1) * transition) / n_images
+
+
+def _motion(kind: str, frames: int, w: int, h: int) -> str:
+    z_step = 0.10 / max(frames, 1)
+    if kind == "zoom_in":
+        z, x, y = f"1+{z_step}*on", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    elif kind == "zoom_out":
+        z, x, y = f"1.10-{z_step}*on", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    elif kind == "pan_right":
+        z, x, y = "1.08", f"(iw-iw/zoom)*on/{frames}", "ih/2-(ih/zoom/2)"
+    else:  # pan_left
+        z, x, y = "1.08", f"(iw-iw/zoom)*(1-on/{frames})", "ih/2-(ih/zoom/2)"
+    return f"zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={FPS}"
+
+
 def build_video(images: list[Path], out: Path, narration: Path | None = None,
-                seconds_per_image: float = 4.0, width: int = 1920, height: int = 1080) -> Path:
+                seconds_per_image: float = 4.0, width: int = 1920, height: int = 1080,
+                transition: float = 0.5) -> Path:
     if not images:
         raise ValueError("no images: add at least one image to the resource folder")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        lst = Path(tmp) / "list.txt"
-        lines = []
-        for img in images:
-            lines.append(f"file '{img.resolve().as_posix()}'")
-            lines.append(f"duration {seconds_per_image}")
-        lines.append(f"file '{images[-1].resolve().as_posix()}'")  # concat demuxer needs the last file again
-        lst.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        vf = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-              f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p")
-        cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst)]
-        if narration is not None:
-            cmd += ["-i", str(narration), "-map", "0:v", "-map", "1:a", "-shortest", "-c:a", "aac", "-b:a", "192k"]
-        cmd += ["-vf", vf, "-r", "30", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-                "-movflags", "+faststart", str(out)]
-        subprocess.run(cmd, check=True, timeout=900)
+    n = len(images)
+    if narration is not None:
+        total = duration_seconds(narration)
+        length = scene_length(n, total, transition if n > 1 else 0.0)
+    else:
+        length = seconds_per_image
+    if n > 1 and length <= transition + 0.2:
+        transition = max(0.0, length / 3)
+    frames = max(int(round(length * FPS)), 2)
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for img in images:
+        cmd += ["-loop", "1", "-t", f"{length:.3f}", "-i", str(img)]
+    if narration is not None:
+        cmd += ["-i", str(narration)]
+    # oversample 1.25x before zoompan so motion stays smooth, then crop to cover the frame
+    sw, sh = int(width * 1.25) // 2 * 2, int(height * 1.25) // 2 * 2
+    parts = []
+    for i in range(n):
+        parts.append(f"[{i}:v]scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},setsar=1,"
+                     f"{_motion(MOTIONS[i % len(MOTIONS)], frames, width, height)},"
+                     f"trim=duration={length:.3f},setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
+    last = "s0"
+    for i in range(1, n):
+        offset = i * (length - transition)
+        parts.append(f"[{last}][s{i}]xfade=transition=fade:duration={transition:.3f}:offset={offset:.3f}[x{i}]")
+        last = f"x{i}"
+    cmd += ["-filter_complex", ";".join(parts), "-map", f"[{last}]"]
+    if narration is not None:
+        cmd += ["-map", f"{n}:a", "-c:a", "aac", "-b:a", "192k", "-shortest"]
+    cmd += ["-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", str(out)]
+    subprocess.run(cmd, check=True, timeout=1800)
     return out
 
 
@@ -49,6 +91,13 @@ def duration_seconds(path: Path) -> float:
                         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
                        capture_output=True, text=True, check=True, timeout=60)
     return float(r.stdout.strip())
+
+
+def video_size(path: Path) -> tuple[int, int]:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                        "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True, timeout=60)
+    w, h = r.stdout.strip().split(",")[:2]
+    return int(w), int(h)
 
 
 def clean_voice(src: Path, dst: Path, keep_pause_s: float = 0.25, threshold_db: float = -40.0) -> Path:

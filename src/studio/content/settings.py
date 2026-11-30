@@ -5,9 +5,11 @@ DEFAULTS: dict = {"replies": "default", "delete": "default", "voice": "record", 
 CHOICES = {
     "replies": {"default", "automatic"},
     "delete": {"default", "automatic"},
-    "voice": {"record", "browser"},
+    # record = owner records in the app; auto = free offline voice (Kokoro) made by the pipeline
+    "voice": {"record", "auto"},
     "poll_minutes": {1, 5, 15},
 }
+LEGACY = {("voice", "browser"): "auto"}   # browser speech cannot be saved to a file; mapped to auto
 
 
 def load(raw: dict | None) -> dict:
@@ -16,6 +18,7 @@ def load(raw: dict | None) -> dict:
     for key, value in (raw or {}).items():
         if key not in DEFAULTS:
             continue
+        value = LEGACY.get((key, value), value)
         if value not in CHOICES[key]:
             raise ValueError(f"settings.{key}={value!r} is not one of {sorted(CHOICES[key], key=str)}")
         merged[key] = value

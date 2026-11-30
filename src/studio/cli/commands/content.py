@@ -1,0 +1,288 @@
+"""`studio content-*` commands: the owner content flow (rules.md section 11).
+
+Drive I/O is confined to the "YouTubeAutomation Studio" folder (config/content.yaml). Writes respect DRY_RUN:
+with DRY_RUN=true nothing is written to Drive and the command reports what it would do.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from datetime import date, datetime
+from pathlib import Path
+
+from studio.cli.common import out
+from studio.core.config import RUNTIME_DIR
+from studio.orchestration.context import Ctx
+
+
+def _cfg() -> dict:
+    from studio.content.drive_io import load_config
+    return load_config()
+
+
+def _drive(ctx: Ctx):
+    from studio.content.drive_io import StudioDrive
+    from studio.core.google_auth import build_service
+    return StudioDrive(build_service("drive", "v3", ctx.profile), _cfg()["root_folder_id"])
+
+
+def _rows(ctx: Ctx):
+    from studio.content import queue
+    from studio.core.google_auth import build_service
+    cfg = _cfg()
+    svc = build_service("sheets", "v4", ctx.profile)
+    values = svc.spreadsheets().values().get(spreadsheetId=cfg["content_sheet_id"],
+                                             range=f"{cfg['content_tab']}!A1:C1000").execute().get("values", [])
+    return queue.parse_rows(values)
+
+
+def _today() -> date:
+    from studio.content.queue import IST
+    return datetime.now(IST).date()
+
+
+def _day(a) -> str:
+    return a.date or _today().isoformat()
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:50] or "video"
+
+
+def _write(ctx: Ctx, description: str, fn):
+    """Drive write honouring DRY_RUN (recorded instead of performed)."""
+    return ctx.external_write(description, fn)
+
+
+# ---------------------------------------------------------------- status
+def cmd_content_status(ctx: Ctx, a) -> int:
+    from studio.content import settings as st
+    d = _day(a)
+    rows, problems = _rows(ctx)
+    dr = _drive(ctx)
+    row = next((r for r in rows if r.date.isoformat() == d), None)
+    res = dr.folder("resource", create=False)
+    day_folder = dr.folder(d, res, create=False) if res else None
+    files = dr.list_files(day_folder) if day_folder else []
+    images = [f["name"] for f in files if f["mimeType"].startswith("image/")]
+    audio = [f["name"] for f in files if f["mimeType"].startswith("audio/") or f["name"].endswith(".webm")]
+    briefs = [f["name"] for f in files if f["name"].startswith("brief")]
+    vids = dr.folder("videos", create=False)
+    made = [f["name"] for f in dr.list_files(vids, name_prefix=d)] if vids else []
+    req = dr.folder("requests", create=False)
+    pending = [f["name"] for f in (dr.list_files(req) if req else [])
+               if dr.read_json_id(f["id"], {}).get("status") == "pending"]
+    out({"ok": True, "date": d, "row": row and {"title": row.title, "content": row.content},
+         "sheet_problems": problems, "resources": {"images": images, "audio": audio, "briefs": briefs},
+         "videos": made, "pending_requests": pending,
+         "settings": st.load(dr.read_json("settings.json", {})),
+         "next": _next_step(row, briefs, images, audio, made, pending)})
+    return 0
+
+
+def _next_step(row, briefs, images, audio, made, pending) -> str:
+    if pending:
+        return "on-demand request pending: run content-requests"
+    if row is None:
+        return "no content row today: stop (rules.md 11.1)"
+    if not briefs:
+        return "research + storywriter, then content-brief-save"
+    if not images:
+        return "waiting for owner resources in resource/<date>/"
+    if not made:
+        return "content-build"
+    return "done for today"
+
+
+# ---------------------------------------------------------------- style
+def cmd_content_style(ctx: Ctx, a) -> int:
+    from studio.content import style
+    d = date.fromisoformat(_day(a))
+    dr = _drive(ctx)
+    hist = dr.read_json("styles.json", [])
+    same_day = next((h["style"] for h in hist if h["date"] == d.isoformat()), None)
+    if same_day:
+        out({"ok": True, "date": d.isoformat(), "style": same_day, "reused_for_same_day": True})
+        return 0
+    try:
+        s = style.pick_style(d, [(date.fromisoformat(h["date"]), h["style"]) for h in hist])
+    except style.NoFreshStyle as e:
+        out({"ok": False, "error": str(e)})
+        return 2
+    hist.append({"date": d.isoformat(), "style": s})
+    _write(ctx, f"styles.json += {d} {s}", lambda: dr.write_json("styles.json", hist))
+    out({"ok": True, "date": d.isoformat(), "style": s, "previous": hist[-2]["style"] if len(hist) > 1 else None})
+    return 0
+
+
+# ---------------------------------------------------------------- brief
+def cmd_content_brief_save(ctx: Ctx, a) -> int:
+    from studio.content import creative
+    brief = json.loads(Path(a.file).read_text(encoding="utf-8"))
+    brief.setdefault("format", a.format)
+    problems = creative.check_brief(brief, a.style, a.previous_style)
+    if problems:
+        out({"ok": False, "problems": problems})
+        return 2
+    brief["style"] = a.style
+    dr = _drive(ctx)
+    res = dr.folder("resource")
+    day = dr.folder(_day(a), res)
+    name = f"brief-{brief['format']}.json"
+    _write(ctx, f"resource/{_day(a)}/{name}", lambda: dr.write_json(name, brief, day))
+    out({"ok": True, "saved": f"resource/{_day(a)}/{name}"})
+    return 0
+
+
+# ---------------------------------------------------------------- build
+def cmd_content_build(ctx: Ctx, a) -> int:
+    from studio.content import build, settings as st
+    from studio.content.drive_io import load_config
+    d = _day(a)
+    cfg = load_config()
+    w, h = cfg["formats"][a.format]["width"], cfg["formats"][a.format]["height"]
+    dr = _drive(ctx)
+    res = dr.folder("resource", create=False)
+    day = dr.folder(d, res, create=False) if res else None
+    if not day:
+        out({"ok": False, "error": f"no resource/{d}/ folder yet"})
+        return 2
+    work = RUNTIME_DIR / "work" / "content" / d / a.format
+    work.mkdir(parents=True, exist_ok=True)
+    brief = dr.read_json(f"brief-{a.format}.json", {}, day)
+    for f in dr.list_files(day):
+        if not f["name"].startswith("brief"):
+            dr.download(f["id"], work / "src" / f["name"])
+    images, audio = build.list_resources(work / "src")
+    if not images:
+        out({"ok": False, "error": "no images in the resource folder"})
+        return 2
+    settings = st.load(dr.read_json("settings.json", {}))
+    voice = None
+    if audio:
+        voice = build.clean_voice(audio[0], work / "voice_clean.wav")
+    elif settings["voice"] == "auto":
+        voice = _auto_voice(ctx, brief, work)
+    if voice is None:
+        out({"ok": False, "error": "no voice: record narration in the app, or set voice to Automatic"})
+        return 2
+    title = (brief.get("seo", {}).get("title_options") or [a.title or d])[0]
+    mp4 = build.build_video(images, work / f"{d}-{a.format}-{_slug(title)}.mp4", narration=voice,
+                            width=w, height=h)
+    dur, size = build.duration_seconds(mp4), build.video_size(mp4)
+    if size != (w, h) or dur <= 0:
+        out({"ok": False, "error": f"QC failed: size {size}, duration {dur:.1f}s"})
+        return 2
+    if a.format == "short" and dur > 180:
+        out({"ok": False, "error": f"Short is {dur:.0f}s; YouTube Shorts must be 3 minutes or less"})
+        return 2
+
+    def upload_and_queue():
+        f = dr.upload(mp4, dr.folder("videos"), "video/mp4")
+        q = dr.read_json("queue.json", {"items": {}})
+        seo = brief.get("seo", {})
+        q.setdefault("items", {})[f["id"]] = {
+            "video_id": f["id"], "name": f["name"], "title": title[:100],
+            "description": seo.get("description", ""),
+            "tags": list(seo.get("tags", [])) + [t.lstrip("#") for t in seo.get("hashtags", [])],
+            "thumbnail_id": "", "publish_at": "", "state": "draft",
+            "history": [f"{datetime.now().isoformat(timespec='seconds')} rendered"],
+        }
+        dr.write_json("queue.json", q)
+        _notify(dr, f"New {a.format} video ready to review: {title}")
+        return f["id"]
+
+    vid = _write(ctx, f"upload {mp4.name} to videos/ and queue it", upload_and_queue)
+    out({"ok": True, "video": mp4.name, "duration_s": round(dur, 1), "size": size, "drive_id": vid,
+         "voice": "recorded (cleaned)" if audio else "automatic (Kokoro)", "dry_run": ctx.s.dry_run})
+    return 0
+
+
+def _auto_voice(ctx: Ctx, brief: dict, work: Path) -> Path | None:
+    import dataclasses
+    from studio.audio import tts
+    lines = brief.get("narration") or [s.get("narration", "") for s in brief.get("scenes", [])]
+    lines = [l for l in lines if l and l.strip()]
+    if not lines:
+        return None
+    s = dataclasses.replace(ctx.s, tts_provider="kokoro", tts_fallbacks=())   # free, offline only
+    clips, _, _ = tts.synthesize_all(lines, work / "tts", s, ctx.store, log=lambda m: None)
+    lst = work / "tts" / "list.txt"
+    lst.write_text("".join(f"file '{c.resolve().as_posix()}'\n" for c in clips), encoding="utf-8")
+    dest = work / "voice_auto.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), str(dest)],
+                   check=True, timeout=300)
+    return dest
+
+
+def _notify(dr, text: str) -> None:
+    items = dr.read_json("notifications.json", [])
+    items.append({"text": text, "at": datetime.now().astimezone().isoformat(timespec="seconds")})
+    dr.write_json("notifications.json", items[-200:])
+
+
+# ---------------------------------------------------------------- on-demand requests
+def cmd_content_requests(ctx: Ctx, a) -> int:
+    dr = _drive(ctx)
+    folder = dr.folder("requests")
+    items = []
+    for f in dr.list_files(folder):
+        r = dr.read_json_id(f["id"], {})
+        if a.all or r.get("status") == "pending":
+            items.append({"file": f["name"], **r})
+    out({"ok": True, "requests": items})
+    return 0
+
+
+def cmd_content_request_update(ctx: Ctx, a) -> int:
+    dr = _drive(ctx)
+    folder = dr.folder("requests")
+    r = dr.read_json(a.id, None, folder)
+    if r is None:
+        out({"ok": False, "error": f"no request {a.id}"})
+        return 2
+    r["status"] = a.status
+    if a.note:
+        r["note"] = a.note
+    r["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    _write(ctx, f"requests/{a.id} -> {a.status}", lambda: dr.write_json(a.id, r, folder))
+    if a.status in ("done", "failed"):
+        _write(ctx, "notify", lambda: _notify(dr, f"On-demand video {a.status}: {r.get('topic', '')}"))
+    out({"ok": True, "request": r})
+    return 0
+
+
+# ---------------------------------------------------------------- feedback -> learnings
+def cmd_content_learn(ctx: Ctx, a) -> int:
+    from studio.content import feedback
+    dr = _drive(ctx)
+    folder = dr.folder("feedback")
+    items = [dr.read_json_id(f["id"], {}) for f in dr.list_files(folder)]
+    learnings = feedback.learnings_from_feedback(items)
+    _write(ctx, f"learnings.json ({len(learnings)} items)", lambda: dr.write_json("learnings.json", learnings))
+    out({"ok": True, "learnings": len(learnings), "notes_for_next_brief": feedback.brief_notes(learnings)})
+    return 0
+
+
+def cmd_content_notify(ctx: Ctx, a) -> int:
+    dr = _drive(ctx)
+    _write(ctx, f"notify: {a.text[:60]}", lambda: _notify(dr, a.text))
+    out({"ok": True})
+    return 0
+
+
+def register(sub) -> None:
+    p = sub.add_parser("content-status"); p.add_argument("--date")
+    p = sub.add_parser("content-style"); p.add_argument("--date")
+    p = sub.add_parser("content-brief-save"); p.add_argument("--date"); p.add_argument("--file", required=True)
+    p.add_argument("--format", choices=("short", "long"), default="short")
+    p.add_argument("--style", required=True); p.add_argument("--previous-style")
+    p = sub.add_parser("content-build"); p.add_argument("--date"); p.add_argument("--title")
+    p.add_argument("--format", choices=("short", "long"), default="short")
+    p = sub.add_parser("content-requests"); p.add_argument("--all", action="store_true")
+    p = sub.add_parser("content-request-update"); p.add_argument("--id", required=True)
+    p.add_argument("--status", required=True, choices=("working", "done", "failed"))
+    p.add_argument("--note")
+    sub.add_parser("content-learn")
+    p = sub.add_parser("content-notify"); p.add_argument("--text", required=True)

@@ -4,13 +4,13 @@ from __future__ import annotations
 import argparse
 import sys
 
-from studio.cli.commands import (analytics, assets, intelligence, lifecycle, planning, production, publishing, setup,
-                                 state)
+from studio.cli.commands import (analytics, assets, content, intelligence, lifecycle, planning, production, publishing,
+                                 setup, state)
 from studio.cli.common import out
 from studio.core.google_auth import MissingCredentials
 from studio.orchestration.context import Ctx
 
-GROUPS = (setup, planning, production, assets, publishing, analytics, state, intelligence, lifecycle)
+GROUPS = (setup, planning, production, assets, publishing, analytics, state, intelligence, lifecycle, content)
 
 
 def build_parser() -> argparse.ArgumentParser:

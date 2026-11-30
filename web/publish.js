@@ -56,7 +56,20 @@
     box.textContent = "Loading…";
     const [videos, q] = await Promise.all([listVideos(), loadQueue()]);
     box.textContent = "";
-    if (!videos.length) { box.textContent = "No rendered videos in Drive videos/ yet."; return; }
+    const toArchive = await S().archiveSweep(q.items);
+    if (toArchive.length) {
+      const a = S().el("div", "", "card");
+      a.appendChild(S().el("h2", "30 days since upload"));
+      a.appendChild(S().el("p", "These videos are on YouTube. Remove the Drive copy to save space (it goes to Drive trash for 30 days).", "muted"));
+      toArchive.forEach((it) => {
+        const r = S().el("div", "", "item"); r.appendChild(S().el("span", it.title || it.name));
+        const b = S().el("button", "Move to trash", "ghost");
+        b.onclick = () => guard(async () => { await S().trashVideo(it, false); await render(); });
+        r.appendChild(b); a.appendChild(r);
+      });
+      box.appendChild(a);
+    }
+    if (!videos.length) { S().empty(box, "No videos yet. Claude saves finished videos here for you to review."); return; }
     videos.forEach((v) => {
       const it = q.items[v.id] || { video_id: v.id, name: v.name, title: "", description: "", tags: [], thumbnail_id: "", publish_at: "", state: "draft", history: [] };
       box.appendChild(card(it, q));
@@ -115,7 +128,9 @@
     const retryBtn = S().el("button", "Retry thumbnail", "ghost");
     retryBtn.hidden = !(it.youtube_id && it.thumbnail_pending);
     retryBtn.onclick = () => guard(() => retryThumb(it));
-    [save, readyBtn, pubBtn, cancelBtn, retryBtn].forEach((b) => row.appendChild(b));
+    const prevBtn = S().el("button", "Preview & feedback", "ghost");
+    prevBtn.onclick = () => guard(() => S().openPlayer(it));
+    [prevBtn, save, readyBtn, pubBtn, cancelBtn, retryBtn].forEach((b) => row.appendChild(b));
     c.appendChild(row);
     return c;
   }
@@ -149,7 +164,7 @@
     }
     // the video is up; a thumbnail problem must not repeat the video upload
     const thumbErr = await tryThumb(videoId, current.thumbnail_id);
-    await put(Object.assign({}, current, { state: "uploaded", youtube_id: videoId, error: "",
+    await put(Object.assign({}, current, { state: "uploaded", youtube_id: videoId, error: "", uploaded_at: new Date().toISOString(),
       thumbnail_pending: !!thumbErr, thumbnail_error: thumbErr }), "uploaded");
     S().msg(thumbErr ? "Video uploaded and scheduled. Thumbnail not set: " + thumbErr
                      : "Uploaded. YouTube will publish at the scheduled time.");

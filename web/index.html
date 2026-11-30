@@ -3,165 +3,168 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Studio</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <style>
-:root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--accent:#2563eb;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0b1120;--card:#111a2e;--ink:#e2e8f0;--muted:#94a3b8;--line:#1e293b;--accent:#60a5fa}}
-:root[data-theme="dark"]{--bg:#0b1120;--card:#111a2e;--ink:#e2e8f0;--muted:#94a3b8;--line:#1e293b;--accent:#60a5fa}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
-h1{font-size:17px;margin:0}
-h2{font-size:15px;margin:0 0 8px}
-main{padding:16px;max-width:720px;margin:0 auto;padding-bottom:88px}
-nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,1fr);padding-bottom:env(safe-area-inset-bottom)}
-nav button{background:none;border:0;color:var(--muted);padding:10px 2px;font-size:12px}
-nav button[aria-current="page"]{color:var(--accent);font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.spread{justify-content:space-between}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-ink:#fff;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--soft:#eef2ff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0b0f17;--card:#131a26;--ink:#e5e7eb;--muted:#9ca3af;--line:#243042;--accent:#60a5fa;--accent-ink:#0b0f17;--soft:#1a2436}}
+:root[data-theme="dark"]{--bg:#0b0f17;--card:#131a26;--ink:#e5e7eb;--muted:#9ca3af;--line:#243042;--accent:#60a5fa;--accent-ink:#0b0f17;--soft:#1a2436}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700}
+.brand img{width:26px;height:26px}
+main{max-width:720px;margin:0 auto;padding:16px 16px 96px}
+h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:14px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
 .muted{color:var(--muted);font-size:13px}
-.stat{font-size:26px;font-weight:700}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-button.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:600}
-button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
-input,textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
-textarea{min-height:110px}
+.stat{font-size:24px;font-weight:700}
+button{font:inherit;cursor:pointer;border-radius:10px;padding:10px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:42px}
+button.btn{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.ghost{color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+button.full{width:100%}
+input,textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;min-height:42px}
+textarea{min-height:96px;resize:vertical}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
-.pill.ok{color:var(--ok)} .pill.warn{color:var(--warn)} .pill.bad{color:var(--bad)}
-.switch{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
-.switch:last-child{border-bottom:0}
-video{width:100%;border-radius:10px;background:#000;max-height:70vh}
-.hidden{display:none}
-#login{min-height:70vh;display:grid;place-items:center;text-align:center}
-#msg{position:fixed;left:16px;right:16px;bottom:76px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;display:none}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:currentColor}.pill.warn{color:var(--warn);border-color:currentColor}.pill.bad{color:var(--bad);border-color:currentColor}
+.list>div{padding:10px 0;border-bottom:1px solid var(--line)}.list>div:last-child{border-bottom:0}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;flex:1;min-height:38px}.seg button[aria-pressed="true"]{background:var(--soft);color:var(--accent);font-weight:600}
+.empty{color:var(--muted);text-align:center;padding:18px 8px;font-size:14px}
+video{width:100%;border-radius:12px;background:#000;max-height:70vh}
+pre{white-space:pre-wrap;background:var(--soft);padding:10px;border-radius:10px;font:13px/1.45 ui-monospace,Menlo,monospace;margin:6px 0}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;background:none;color:var(--muted);font-size:11px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px}
+nav svg{width:22px;height:22px}nav button[aria-current="page"]{color:var(--accent);font-weight:600}
+#login{min-height:75vh;display:grid;place-items:center;text-align:center;padding:16px}
+#toast{position:fixed;left:16px;right:16px;bottom:84px;max-width:560px;margin:0 auto;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;z-index:9}
+.rec{width:12px;height:12px;border-radius:50%;background:var(--bad);display:inline-block;animation:blink 1s infinite}@keyframes blink{50%{opacity:.2}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Studio</h1>
+  <div class="brand"><img src="icon.svg" alt="">Studio</div>
   <div class="row"><span id="who" class="muted"></span><button class="ghost" id="signout" hidden>Sign out</button></div>
 </header>
 
 <section id="login">
-  <div class="card" style="max-width:360px">
-    <h2>Sign in with Google</h2>
-    <p class="muted">Your Drive and Content sheet are read and written from this browser only. Nothing is stored on a server.</p>
-    <button class="btn" id="signin" style="width:100%">Sign in</button>
+  <div class="card" style="max-width:380px">
+    <img src="icon.svg" alt="" style="width:56px;height:56px">
+    <h2 style="margin-top:8px">Welcome to Studio</h2>
+    <p class="muted">Sign in with the Google account that owns the channel. Your Drive and sheet are used directly from this browser; nothing is stored on a server.</p>
+    <button class="btn full" id="signin">Sign in with Google</button>
     <p class="muted" id="cfgwarn"></p>
   </div>
 </section>
 
-<main id="app" class="hidden">
-  <!-- Overview -->
+<main id="app" hidden>
+  <!-- HOME -->
   <section data-page="home">
+    <div class="card">
+      <h2>Make a video now</h2>
+      <div class="seg" id="reqKind"><button aria-pressed="true" data-v="short">Short</button><button aria-pressed="false" data-v="long">Long video</button></div>
+      <label for="reqTopic">Topic</label><input id="reqTopic" placeholder="e.g. How UPI payments settle">
+      <label for="reqNotes">Notes (optional)</label><textarea id="reqNotes" placeholder="Angle, audience, anything to include"></textarea>
+      <button class="btn full" id="reqSend" style="margin-top:12px">Request video</button>
+      <p class="muted">Claude picks this up at its next check and writes the script and image prompts. You will see it under Plan.</p>
+    </div>
+    <div class="card"><h2>Requests</h2><div id="reqList" class="list"></div></div>
     <div class="grid2">
-      <div class="card"><div class="muted">Views (7 days)</div><div class="stat" id="views">–</div></div>
-      <div class="card"><div class="muted">Comments (new)</div><div class="stat" id="newcomments">–</div></div>
+      <div class="card"><div class="muted">Views, last 7 days</div><div class="stat" id="views">–</div></div>
+      <div class="card"><div class="muted">Subscribers</div><div class="stat" id="subsHome">–</div></div>
     </div>
-    <div class="card"><h2>Next slots</h2><div id="slots" class="muted">Loading…</div></div>
-    <div class="card"><h2>Notifications</h2><div id="notes" class="muted">Loading…</div></div>
-    <div class="row"><button class="ghost" data-go="content">+ Add content</button><button class="ghost" data-go="videos">Videos</button></div>
+    <div class="card"><h2>Notifications</h2><div id="notes" class="list"></div></div>
+    <div class="card"><h2>What improved from your feedback</h2><div id="learn" class="list"></div></div>
   </section>
 
-  <!-- Content sheet -->
-  <section data-page="content" class="hidden">
+  <!-- PLAN -->
+  <section data-page="plan" hidden>
     <div class="card">
-      <h2>Content</h2>
-      <div id="contentTable" class="muted">Loading…</div>
+      <div class="row spread"><h2>Content plan</h2><button class="ghost" id="newRow">+ Add</button></div>
+      <div id="rows" class="list"></div>
     </div>
-    <div class="card">
-      <h2>Add or edit a row</h2>
-      <label for="cDate">Date (YYYY-MM-DD)</label><input id="cDate" type="date">
+    <div class="card" id="rowEditor" hidden>
+      <h2 id="rowEditorTitle">Add content</h2>
+      <label for="cDate">Date</label><input id="cDate" type="date">
       <label for="cTitle">Title</label><input id="cTitle" maxlength="100">
-      <label for="cBody">Content</label><textarea id="cBody"></textarea>
-      <div class="row" style="margin-top:12px"><button class="btn" id="cSave">Save row</button></div>
+      <label for="cBody">What the video should cover</label><textarea id="cBody"></textarea>
+      <div class="row" style="margin-top:12px"><button class="btn" id="cSave">Save</button><button id="cCancel">Cancel</button></div>
+    </div>
+    <div class="card" id="dayPanel" hidden>
+      <div class="row spread"><h2 id="dayTitle"></h2><button class="ghost" id="dayClose">Close</button></div>
+      <div id="dayBrief"></div>
+      <h3>Resources in resource/<span id="dayName"></span>/</h3>
+      <div id="dayFiles" class="list"></div>
+      <label for="dayUpload">Upload images, voice or video clips</label>
+      <input id="dayUpload" type="file" multiple accept="image/*,audio/*,video/*">
+      <h3>Record narration</h3>
+      <div class="row"><button id="recStart">Start recording</button><button id="recStop" disabled>Stop &amp; save</button><span id="recState" class="muted"></span></div>
+      <p class="muted">Pauses and dead air are cut and the voice is levelled when the video is built.</p>
     </div>
   </section>
 
-  <!-- Videos -->
-  <section data-page="videos" class="hidden">
+  <!-- VIDEOS -->
+  <section data-page="videos" hidden>
+    <div class="card" id="playerCard" hidden>
+      <div class="row spread"><h2 id="playerTitle"></h2><button class="ghost" id="playerClose">Close</button></div>
+      <video id="player" controls playsinline></video>
+      <h3>Feedback for the next video</h3>
+      <div class="seg" id="fRating"><button data-v="5" aria-pressed="false">Keep this style</button><button data-v="3" aria-pressed="false">Okay</button><button data-v="1" aria-pressed="false">Change it</button></div>
+      <label for="fText">What worked, what to change</label><textarea id="fText"></textarea>
+      <button class="btn" id="fSave" style="margin-top:10px">Save feedback</button>
+    </div>
+    <div class="card"><h2>Videos and publishing</h2>
+      <p class="muted">Edit the title, description, tags, thumbnail and time. A video uploads only when you press Publish; YouTube makes it public at the scheduled time.</p>
+    </div>
+    <div id="publishList"></div>
+  </section>
+
+  <!-- CHANNEL -->
+  <section data-page="channel" hidden>
     <div class="card">
-      <h2>Preview</h2>
-      <video id="player" controls playsinline hidden></video>
-      <p class="muted" id="playerInfo">Pick a video below.</p>
-    </div>
-    <div class="card"><h2>Rendered videos</h2><div id="videoList" class="muted">Loading…</div></div>
-  </section>
-
-  <!-- Publish queue: nothing uploads until Publish is clicked -->
-  <section data-page="publish" class="hidden">
-    <div class="card"><h2>Publish queue</h2>
-      <p class="muted">Edit title, description, tags, thumbnail and schedule here. Publish uploads the video to YouTube as private and YouTube publishes it at the scheduled time. A failed upload is not retried automatically.</p>
-    </div>
-    <div id="publishList" class="muted">Loading…</div>
-  </section>
-
-  <!-- Comments and live stats -->
-  <section data-page="live" class="hidden">
-    <div class="card">
-      <div class="row spread"><h2>Live channel</h2><button class="ghost" id="refreshLive">Refresh</button></div>
-      <div class="grid2">
-        <div><div class="muted">Subscribers</div><div class="stat" id="subs">–</div></div>
-        <div><div class="muted">Total views</div><div class="stat" id="totalViews">–</div></div>
-      </div>
+      <div class="row spread"><h2>Channel</h2><button class="ghost" id="refreshLive">Refresh</button></div>
+      <div class="grid2"><div><div class="muted">Subscribers</div><div class="stat" id="subs">–</div></div>
+        <div><div class="muted">Total views</div><div class="stat" id="totalViews">–</div></div></div>
       <p class="muted" id="liveAt"></p>
     </div>
-    <div class="card"><h2>Latest comments</h2><div id="comments" class="muted">Loading…</div></div>
+    <div class="card"><h2>Latest comments</h2><div id="comments" class="list"></div></div>
   </section>
 
-  <!-- Feedback and learnings -->
-  <section data-page="feedback" class="hidden">
-    <div class="card">
-      <h2>Feedback for the next video</h2>
-      <label for="fVideo">Video</label><select id="fVideo"></select>
-      <label for="fRating">Rating</label>
-      <select id="fRating"><option value="">Choose…</option><option>5 – keep this style</option><option>3 – okay</option><option>1 – change the style</option></select>
-      <label for="fText">What worked, what to change</label><textarea id="fText"></textarea>
-      <div class="row" style="margin-top:12px"><button class="btn" id="fSave">Save feedback</button></div>
-    </div>
-    <div class="card"><h2>What changed because of feedback</h2><div id="learn" class="muted">Loading…</div></div>
-  </section>
-
-  <!-- Settings -->
-  <section data-page="settings" class="hidden">
+  <!-- SETTINGS -->
+  <section data-page="settings" hidden>
     <div class="card">
       <h2>Automation</h2>
-      <div class="switch"><div><b>Comment replies</b><div class="muted">Default: drafts you approve. Automatic: replies post on their own.</div></div>
-        <select id="sReplies" style="width:auto"><option value="default">Default</option><option value="automatic">Automatic</option></select></div>
-      <div class="switch"><div><b>Delete archived videos</b><div class="muted">Archived 30 days after upload. Default asks first.</div></div>
-        <select id="sDelete" style="width:auto"><option value="default">Default</option><option value="automatic">Automatic</option></select></div>
-      <div class="switch"><div><b>Narration voice</b><div class="muted">Free options only.</div></div>
-        <select id="sVoice" style="width:auto"><option value="record">Record in app</option><option value="browser">Browser voice</option></select></div>
-      <div class="switch"><div><b>Live refresh (minutes)</b></div>
-        <select id="sPoll" style="width:auto"><option>1</option><option selected>5</option><option>15</option></select></div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="sSave">Save settings</button></div>
+      <label>Comment replies</label>
+      <div class="seg" data-setting="replies"><button data-v="default">Ask me first</button><button data-v="automatic">Automatic</button></div>
+      <label>Delete videos 30 days after upload</label>
+      <div class="seg" data-setting="delete"><button data-v="default">Ask me first</button><button data-v="automatic">Automatic</button></div>
+      <label>Narration voice</label>
+      <div class="seg" data-setting="voice"><button data-v="record">My recording</button><button data-v="auto">Automatic (free)</button></div>
+      <label>Refresh channel stats every</label>
+      <div class="seg" data-setting="poll_minutes"><button data-v="1">1 min</button><button data-v="5">5 min</button><button data-v="15">15 min</button></div>
+      <button class="btn full" id="sSave" style="margin-top:14px">Save settings</button>
     </div>
-    <div class="card">
-      <h2>Record narration</h2>
-      <p class="muted">Recorded audio is saved to Drive resource/&lt;date&gt;/.</p>
-      <label for="rDate">Date folder (YYYY-MM-DD)</label><input id="rDate" type="date">
-      <div class="row" style="margin-top:10px"><button class="ghost" id="recStart">Start</button><button class="ghost" id="recStop" disabled>Stop &amp; upload</button></div>
-      <p class="muted" id="recState"></p>
-    </div>
+    <div class="card"><h2>Install on your phone</h2>
+      <p class="muted">Android Chrome: menu → Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>
   </section>
 </main>
 
-<nav id="tabs" class="hidden">
-  <button data-tab="home" aria-current="page">Home</button>
-  <button data-tab="content">Content</button>
-  <button data-tab="videos">Videos</button>
-  <button data-tab="publish">Publish</button>
-  <button data-tab="live">Live</button>
-  <button data-tab="feedback">Feedback</button>
-  <button data-tab="settings">Settings</button>
+<nav id="tabs" hidden>
+  <button data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-tab="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Plan</button>
+  <button data-tab="videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/></svg>Videos</button>
+  <button data-tab="channel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Channel</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
 </nav>
-<div id="msg"></div>
+<div id="toast" hidden></div>
 
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>

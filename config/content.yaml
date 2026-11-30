@@ -1,0 +1,8 @@
+# Owner content flow (rules.md section 11). IDs are identifiers, not secrets.
+root_folder_id: 1DrkaYk2eLFrR87ERSIWMVzlVlwct-m2V      # Drive "YouTubeAutomation Studio"
+content_sheet_id: 1hLOmbC7kJy_KcoETe2CfHtkhDQ36t_hZVIiUpel2usQ
+content_tab: Content
+slot_time_ist: "10:00"            # keep in sync with studio/content/queue.py and apps_script/reminders.gs
+formats:
+  short: {width: 1080, height: 1920}
+  long: {width: 1920, height: 1080}

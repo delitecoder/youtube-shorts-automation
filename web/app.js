@@ -1,5 +1,5 @@
-/* Studio dashboard. Runs entirely in the browser: Google sign-in, Drive, Sheets, YouTube read APIs.
-   No server, no paid service. All user-visible text is set with textContent (no HTML injection). */
+/* Studio dashboard: browser-only (Google sign-in, Drive, Sheets, YouTube). No server, no paid service.
+   All user-visible text goes through textContent (no HTML injection). */
 (function () {
   "use strict";
   const C = window.STUDIO_CONFIG || {};
@@ -9,299 +9,444 @@
   const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
   const YT = "https://www.googleapis.com/youtube/v3";
   const ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports";
+  const AUTH_KEY = "studio.auth";
+  const FOLDER_MIME = "application/vnd.google-apps.folder";
 
-  let token = null, tokenClient = null, folders = {}, settings = {};
+  let token = null, tokenClient = null, folders = {}, settings = {}, page = "home";
 
+  // ---------- small helpers
   function msg(text) {
-    const m = $("msg"); m.textContent = text; m.style.display = "block";
-    clearTimeout(msg.t); msg.t = setTimeout(() => (m.style.display = "none"), 3200);
+    const t = $("toast"); t.textContent = text; t.hidden = false;
+    clearTimeout(msg.t); msg.t = setTimeout(() => (t.hidden = true), 3500);
   }
   function el(tag, text, cls) {
     const e = document.createElement(tag);
-    if (text !== undefined) e.textContent = text;
+    if (text !== undefined && text !== null) e.textContent = text;
     if (cls) e.className = cls;
     return e;
   }
-  function fmtN(n) { return n == null ? "–" : Number(n).toLocaleString(); }
-  function fmtT(iso) { try { return new Date(iso).toLocaleString(); } catch (e) { return iso || ""; } }
+  function empty(box, text) { box.textContent = ""; box.appendChild(el("div", text, "empty")); }
+  const fmtN = (n) => (n == null ? "–" : Number(n).toLocaleString());
+  const fmtT = (iso) => { try { return new Date(iso).toLocaleString(); } catch (e) { return iso || ""; } };
+  const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function guard(fn) { return (...args) => Promise.resolve().then(() => fn(...args)).catch((e) => msg(e.message || String(e))); }
 
-  // ---------- auth
+  // ---------- auth (token kept until it expires, so reloads stay signed in)
   function initAuth() {
     const bad = !C.CLIENT_ID || C.CLIENT_ID.startsWith("PASTE");
     $("cfgwarn").textContent = bad ? "Set CLIENT_ID in web/config.js first." : "";
-    if (bad) { $("signin").disabled = true; return; }
+    $("signin").disabled = true;                     // enabled once Google sign-in has loaded
+    $("signin").textContent = bad ? "Sign in with Google" : "Loading…";
+    const saved = load(AUTH_KEY);
+    if (saved && saved.token && saved.exp > Date.now() + 60e3) { token = saved.token; onSignedIn(); }
     const wait = setInterval(() => {
-      if (!window.google || !google.accounts) return;
+      if (!window.google || !google.accounts || !google.accounts.oauth2) return;
       clearInterval(wait);
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: C.CLIENT_ID, scope: C.SCOPES,
         callback: (r) => {
           if (r.error) { msg("Sign-in failed: " + r.error); return; }
-          token = r.access_token; onSignedIn();
+          token = r.access_token;
+          store(AUTH_KEY, { token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 });
+          onSignedIn();
         },
+        error_callback: (e) => msg("Sign-in was closed or blocked: " + (e && e.type || "unknown")),
       });
-    }, 200);
+      if (!bad) { $("signin").disabled = false; $("signin").textContent = "Sign in with Google"; }
+    }, 150);
   }
-  function signIn() { if (tokenClient) tokenClient.requestAccessToken({ prompt: "" }); }
+  function signIn() {
+    if (!tokenClient) return msg("Google sign-in is still loading, try again in a moment.");
+    tokenClient.requestAccessToken({ prompt: token ? "" : "consent" });
+  }
+  function signOut() {
+    if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token, () => {});
+    token = null; store(AUTH_KEY); location.reload();
+  }
+  function showSignedOut(reason) {
+    token = null; store(AUTH_KEY);
+    $("login").hidden = false; $("app").hidden = true; $("tabs").hidden = true; $("signout").hidden = true; $("who").textContent = "";
+    if (reason) msg(reason);
+  }
 
   async function api(url, opts = {}) {
-    if (!token) throw new Error("Not signed in");
+    if (!token) throw new Error("Please sign in");
     const headers = Object.assign({ Authorization: "Bearer " + token }, opts.headers || {});
     const r = await fetch(url, Object.assign({}, opts, { headers }));
-    if (r.status === 401) { token = null; $("login").hidden = false; $("app").classList.add("hidden"); throw new Error("Session expired: sign in again"); }
-    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
+    if (r.status === 401) { showSignedOut("Your session ended. Please sign in again."); throw new Error("Session expired"); }
+    if (!r.ok) {
+      let detail = ""; try { detail = (await r.json()).error.message; } catch (e) {}
+      throw new Error(`${r.status} ${detail || r.statusText}`.trim());
+    }
     return r.status === 204 ? null : r.json();
   }
+  async function fileBlob(id) {
+    const r = await fetch(`${DRIVE}/files/${id}?alt=media`, { headers: { Authorization: "Bearer " + token } });
+    if (!r.ok) throw new Error("Could not read the file from Drive");
+    return r.blob();
+  }
 
-  // ---------- Drive helpers (folders and JSON files live under ROOT_FOLDER_ID)
+  // ---------- Drive (everything under ROOT_FOLDER_ID)
+  const qs = (s) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   async function findInFolder(name, parent, mime) {
-    let q = `name='${name.replace(/'/g, "\\'")}' and '${parent}' in parents and trashed=false`;
+    let q = `'${parent}' in parents and trashed=false`;
+    if (name) q += ` and name='${qs(name)}'`;
     if (mime) q += ` and mimeType='${mime}'`;
-    const d = await api(`${DRIVE}/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,size,createdTime)&pageSize=200`);
+    const d = await api(`${DRIVE}/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,size,createdTime)&orderBy=createdTime desc&pageSize=200`);
     return d.files || [];
   }
   async function ensureFolder(name, parent) {
-    const hit = (await findInFolder(name, parent, "application/vnd.google-apps.folder"))[0];
+    const hit = (await findInFolder(name, parent, FOLDER_MIME))[0];
     if (hit) return hit.id;
     const f = await api(`${DRIVE}/files`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", parents: [parent] }) });
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] }) });
     return f.id;
   }
   async function loadFolders() {
     const root = C.ROOT_FOLDER_ID;
-    folders.root = root;
-    folders.videos = await ensureFolder("videos", root);
-    folders.feedback = await ensureFolder("feedback", root);
-    folders.resource = await ensureFolder("resource", root);
+    const names = ["videos", "feedback", "resource", "requests", "thumbnails"];
+    const ids = await Promise.all(names.map((n) => ensureFolder(n, root)));
+    folders = { root };
+    names.forEach((n, i) => (folders[n] = ids[i]));
   }
-  async function readJsonByName(name, fallback) {
-    const hit = (await findInFolder(name, C.ROOT_FOLDER_ID))[0];
+  async function readJsonByName(name, fallback, parent) {
+    const hit = (await findInFolder(name, parent || C.ROOT_FOLDER_ID))[0];
     if (!hit) return { id: null, data: fallback };
-    const r = await fetch(`${DRIVE}/files/${hit.id}?alt=media`, { headers: { Authorization: "Bearer " + token } });
-    try { return { id: hit.id, data: await r.json() }; } catch (e) { return { id: hit.id, data: fallback }; }
+    try { return { id: hit.id, data: JSON.parse(await (await fileBlob(hit.id)).text()) }; }
+    catch (e) { return { id: hit.id, data: fallback }; }
   }
-  async function writeJsonByName(name, obj) {
-    const existing = (await findInFolder(name, C.ROOT_FOLDER_ID))[0];
+  async function writeJsonByName(name, obj, parent) {
+    parent = parent || C.ROOT_FOLDER_ID;
+    const existing = (await findInFolder(name, parent))[0];
     const body = JSON.stringify(obj, null, 2);
     if (existing) {
-      return api(`${UPLOAD}/files/${existing.id}?uploadType=media`, { method: "PATCH",
-        headers: { "Content-Type": "application/json" }, body });
+      return api(`${UPLOAD}/files/${existing.id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
     }
-    return uploadNew(name, C.ROOT_FOLDER_ID, "application/json", new Blob([body], { type: "application/json" }));
+    return uploadNew(name, parent, "application/json", new Blob([body], { type: "application/json" }));
   }
   async function uploadNew(name, parent, mime, blob) {
-    const meta = { name, parents: [parent] };
     const form = new FormData();
-    form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
+    form.append("metadata", new Blob([JSON.stringify({ name, parents: [parent] })], { type: "application/json" }));
     form.append("file", new Blob([blob], { type: mime }));
     return api(`${UPLOAD}/files?uploadType=multipart&fields=id,name`, { method: "POST", body: form });
   }
 
-  // ---------- Content sheet (A: date, B: title, C: content)
-  async function loadContent() {
-    const d = await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A2:C500`);
-    const rows = (d.values || []).map((r, i) => ({ row: i + 2, date: r[0] || "", title: r[1] || "", body: r[2] || "" }));
-    const box = $("contentTable"); box.textContent = "";
-    if (!rows.length) { box.textContent = "No rows yet. Add one below."; return rows; }
-    const t = el("table"); const head = el("tr");
-    ["Date", "Title", ""].forEach((h) => head.appendChild(el("th", h)));
-    t.appendChild(head);
-    rows.sort((a, b) => (a.date < b.date ? 1 : -1)).forEach((r) => {
-      const tr = el("tr");
-      tr.appendChild(el("td", r.date));
-      tr.appendChild(el("td", r.title));
-      const act = el("td");
-      const b = el("button", "Edit", "ghost"); b.onclick = () => editRow(r);
-      act.appendChild(b); tr.appendChild(act); t.appendChild(tr);
+  // ---------- HOME: on-demand requests, stats, notifications, learnings
+  function segValue(id) { const b = $(id).querySelector('[aria-pressed="true"]'); return b ? b.dataset.v : ""; }
+  function wireSeg(box, onPick) {
+    box.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+      box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      if (onPick) onPick(b.dataset.v);
+    }));
+  }
+  async function sendRequest() {
+    const topic = $("reqTopic").value.trim();
+    if (!topic) return msg("Write a topic first.");
+    const req = { kind: segValue("reqKind") || "short", topic, notes: $("reqNotes").value.trim(),
+      status: "pending", created_at: new Date().toISOString() };
+    await uploadNew(`req-${Date.now()}.json`, folders.requests, "application/json", new Blob([JSON.stringify(req, null, 2)]));
+    $("reqTopic").value = ""; $("reqNotes").value = "";
+    msg("Requested. Claude will pick it up at its next check.");
+    await loadRequests();
+  }
+  async function loadRequests() {
+    const files = await findInFolder("", folders.requests);
+    const box = $("reqList");
+    if (!files.length) return empty(box, "No requests yet.");
+    const items = await Promise.all(files.slice(0, 10).map(async (f) => {
+      try { return JSON.parse(await (await fileBlob(f.id)).text()); } catch (e) { return null; }
+    }));
+    box.textContent = "";
+    items.filter(Boolean).forEach((r) => {
+      const row = el("div", "", "item");
+      const left = el("div");
+      left.appendChild(el("div", r.topic));
+      left.appendChild(el("div", `${r.kind === "long" ? "Long video" : "Short"} · ${fmtT(r.created_at)}${r.note ? " · " + r.note : ""}`, "muted"));
+      row.appendChild(left);
+      const cls = { done: "ok", failed: "bad", working: "warn" }[r.status] || "";
+      row.appendChild(el("span", { pending: "Waiting", working: "In progress", done: "Done", failed: "Failed" }[r.status] || r.status, "pill " + cls));
+      box.appendChild(row);
     });
-    box.appendChild(t);
-    return rows;
+  }
+  async function loadHome() {
+    loadRequests().catch((e) => msg(e.message));
+    const n = await readJsonByName("notifications.json", []);
+    const nb = $("notes"); const notes = (n.data || []).slice(-8).reverse();
+    if (!notes.length) empty(nb, "Nothing new."); else { nb.textContent = ""; notes.forEach((x) => { const d = el("div"); d.appendChild(el("div", x.text)); d.appendChild(el("div", fmtT(x.at), "muted")); nb.appendChild(d); }); }
+    const l = await readJsonByName("learnings.json", []);
+    const lb = $("learn"); const items = Array.isArray(l.data) ? l.data.slice(-6).reverse() : [];
+    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("div"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + " · " : "") + fmtT(x.at), "muted")); lb.appendChild(d); }); }
+    loadStats().catch(() => {});
+  }
+
+  // ---------- PLAN: content sheet rows, per-day resources, brief, recording
+  let rowsCache = [];
+  async function loadRows() {
+    const d = await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A2:C500`);
+    rowsCache = (d.values || []).map((r, i) => ({ row: i + 2, date: r[0] || "", title: r[1] || "", body: r[2] || "" }))
+      .filter((r) => r.date || r.title);
+    const box = $("rows");
+    if (!rowsCache.length) return empty(box, "No content yet. Tap + Add to plan a video.");
+    box.textContent = "";
+    const today = todayIST();
+    rowsCache.sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((r) => {
+      const row = el("div", "", "item");
+      const left = el("div"); left.style.flex = "1"; left.style.cursor = "pointer";
+      left.appendChild(el("div", r.title || "(no title)"));
+      left.appendChild(el("div", r.date + (r.date === today ? " · today" : r.date < today ? " · past" : ""), "muted"));
+      left.onclick = guard(() => openDay(r));
+      const edit = el("button", "Edit", "ghost"); edit.onclick = () => editRow(r);
+      row.appendChild(left); row.appendChild(edit); box.appendChild(row);
+    });
   }
   function editRow(r) {
-    $("cDate").value = r.date; $("cTitle").value = r.title; $("cBody").value = r.body;
-    $("cSave").dataset.row = r.row; window.scrollTo({ top: 0, behavior: "smooth" });
+    $("rowEditor").hidden = false;
+    $("rowEditorTitle").textContent = r ? "Edit content" : "Add content";
+    $("cDate").value = r ? r.date : todayIST(); $("cTitle").value = r ? r.title : ""; $("cBody").value = r ? r.body : "";
+    $("cSave").dataset.row = r ? r.row : "";
+    $("rowEditor").scrollIntoView({ behavior: "smooth" });
   }
   async function saveRow() {
     const row = [$("cDate").value, $("cTitle").value.trim(), $("cBody").value.trim()];
-    if (!row[0] || !row[1]) { msg("Date and title are needed."); return; }
-    const editing = $("cSave").dataset.row;
-    if (editing) {
-      await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A${editing}:C${editing}?valueInputOption=USER_ENTERED`,
-        { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [row] }) });
-    } else {
-      await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A:C:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [row] }) });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row[0]) || !row[1]) return msg("Date and title are needed.");
+    const n = $("cSave").dataset.row;
+    const opts = { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [row] }) };
+    if (n) await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A${n}:C${n}?valueInputOption=RAW`, Object.assign({ method: "PUT" }, opts));
+    else await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A:C:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, Object.assign({ method: "POST" }, opts));
+    $("rowEditor").hidden = true; msg("Saved to the Content sheet"); await loadRows();
+  }
+
+  let dayFolder = null, dayDate = "";
+  async function openDay(r) {
+    dayDate = r.date; dayFolder = await ensureFolder(r.date, folders.resource);
+    $("dayPanel").hidden = false; $("dayTitle").textContent = r.title; $("dayName").textContent = r.date;
+    await Promise.all([loadDayFiles(), loadBrief()]);
+    $("dayPanel").scrollIntoView({ behavior: "smooth" });
+  }
+  async function loadDayFiles() {
+    const files = (await findInFolder("", dayFolder)).filter((f) => !f.name.startsWith("brief"));
+    const box = $("dayFiles");
+    if (!files.length) return empty(box, "No resources yet. Upload images and record or upload the voice.");
+    box.textContent = "";
+    files.forEach((f) => {
+      const kind = f.mimeType.startsWith("image/") ? "Image" : f.mimeType.startsWith("audio/") || f.name.endsWith(".webm") ? "Voice" : f.mimeType.startsWith("video/") ? "Clip" : "File";
+      const row = el("div", "", "item"); row.appendChild(el("span", f.name)); row.appendChild(el("span", kind, "pill")); box.appendChild(row);
+    });
+  }
+  function copyBlock(title, lines) {
+    const wrap = el("div");
+    wrap.appendChild(el("h3", title));
+    (lines || []).forEach((t) => {
+      const p = el("pre", t); const b = el("button", "Copy", "ghost");
+      b.onclick = () => navigator.clipboard.writeText(t).then(() => msg("Copied"), () => msg("Copy failed"));
+      wrap.appendChild(p); wrap.appendChild(b);
+    });
+    return wrap;
+  }
+  async function loadBrief() {
+    const box = $("dayBrief"); box.textContent = "";
+    let found = false;
+    for (const fmt of ["short", "long"]) {
+      const b = (await readJsonByName(`brief-${fmt}.json`, null, dayFolder)).data;
+      if (!b) continue;
+      found = true;
+      box.appendChild(el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? " · style: " + b.style : "")));
+      const seo = b.seo || {};
+      if (seo.title_options) box.appendChild(copyBlock("Title options", seo.title_options));
+      if (b.hooks) box.appendChild(copyBlock("Hooks", b.hooks));
+      if (b.narration) box.appendChild(copyBlock("Script (read this when recording)", [b.narration.join("\n\n")]));
+      if (b.thumbnail_prompts) box.appendChild(copyBlock("Thumbnail image prompts", b.thumbnail_prompts));
+      if (b.image_prompts) box.appendChild(copyBlock("Scene image prompts (name files 01, 02, … in order)", b.image_prompts));
+      if (b.background_prompts) box.appendChild(copyBlock("Background prompts", b.background_prompts));
     }
-    delete $("cSave").dataset.row;
-    $("cDate").value = $("cTitle").value = $("cBody").value = "";
-    msg("Saved to Content");
-    await loadContent();
+    if (!found) box.appendChild(el("div", "Claude has not written the script for this day yet. It appears here when ready.", "empty"));
   }
-
-  // ---------- Videos (Drive videos/, previewed via authorised blob)
-  async function loadVideos() {
-    const q =`'${folders.videos}' in parents and trashed=false and mimeType contains 'video/'`;
-    const d = await api(`${DRIVE}/files?q=${encodeURIComponent(q)}&fields=files(id,name,size,createdTime)&orderBy=createdTime desc&pageSize=100`);
-    const list = $("videoList"); list.textContent = "";
-    const sel = $("fVideo"); sel.textContent = "";
-    if (!d.files.length) list.textContent = "No videos yet. The Claude session saves finished videos here.";
-    d.files.forEach((f) => {
-      const row = el("div", "", "row spread"); row.style.padding = "8px 0";
-      row.appendChild(el("span", f.name));
-      const b = el("button", "Preview", "ghost"); b.onclick = () => preview(f);
-      row.appendChild(b); list.appendChild(row);
-      const o = el("option", f.name); o.value = f.id; sel.appendChild(o);
-    });
-    return d.files;
+  async function uploadDayFiles(files) {
+    if (!dayFolder) return;
+    for (const f of files) {
+      msg(`Uploading ${f.name}…`);
+      await uploadNew(f.name, dayFolder, f.type || "application/octet-stream", f);
+    }
+    $("dayUpload").value = ""; msg("Uploaded"); await loadDayFiles();
   }
-  async function preview(f) {
-    const p = $("player"); p.hidden = false;
-    const r = await fetch(`${DRIVE}/files/${f.id}?alt=media`, { headers: { Authorization: "Bearer " + token } });
-    if (!r.ok) { msg("Could not load video"); return; }
-    if (p.src) URL.revokeObjectURL(p.src);
-    p.src = URL.createObjectURL(await r.blob());
-    $("playerInfo").textContent = f.name;
-  }
-
-  // ---------- Live channel: views, subscribers, comments (YouTube read APIs, free quota)
-  async function loadLive() {
-    const ch = (await api(`${YT}/channels?part=id,statistics&mine=true`)).items[0];
-    if (!ch) { $("liveAt").textContent = "No channel found for this account."; return; }
-    $("subs").textContent = fmtN(ch.statistics.subscriberCount);
-    $("totalViews").textContent = fmtN(ch.statistics.viewCount);
-    const end = new Date(), start = new Date(Date.now() - 7 * 86400000);
-    const ymd = (d) => d.toISOString().slice(0, 10);
-    try {
-      const a = await api(`${ANALYTICS}?ids=channel==MINE&startDate=${ymd(start)}&endDate=${ymd(end)}&metrics=views`);
-      $("views").textContent = fmtN(a.columnHeaders && a.rows ? a.rows[0][0] : 0);
-    } catch (e) { $("views").textContent = "–"; }
-    $("liveAt").textContent = "Updated " + new Date().toLocaleTimeString();
-    const c = await api(`${YT}/commentThreads?part=snippet&allThreadsRelatedToChannelId=${ch.id}&order=time&maxResults=15`);
-    const box = $("comments"); box.textContent = "";
-    $("newcomments").textContent = fmtN((c.items || []).length);
-    (c.items || []).forEach((t) => {
-      const s = t.snippet.topLevelComment.snippet;
-      const card = el("div", "", "card");
-      card.appendChild(el("div", s.authorDisplayName, "muted"));
-      card.appendChild(el("div", s.textDisplay.replace(/<[^>]+>/g, "")));
-      card.appendChild(el("div", fmtT(s.publishedAt), "muted"));
-      box.appendChild(card);
-    });
-    if (!c.items || !c.items.length) box.textContent = "No comments yet.";
-  }
-
-  // ---------- Home: slots, notifications
-  async function loadHome() {
-    const rows = await loadContent().catch(() => []);
-    const today = new Date().toISOString().slice(0, 10);
-    const next = rows.filter((r) => r.date >= today).sort((a, b) => (a.date > b.date ? 1 : -1)).slice(0, 3);
-    const s = $("slots"); s.textContent = "";
-    if (!next.length) s.textContent = "No upcoming content rows. Add one in Content.";
-    next.forEach((r) => s.appendChild(el("div", `${r.date} · ${r.title}`)));
-    const n = await readJsonByName("notifications.json", []).catch(() => ({ data: [] }));
-    const box = $("notes"); box.textContent = "";
-    const items = (n.data || []).slice(-8).reverse();
-    if (!items.length) box.textContent = "No notifications.";
-    items.forEach((x) => { const row = el("div", x.text); row.style.padding = "6px 0"; row.appendChild(el("div", fmtT(x.at), "muted")); box.appendChild(row); });
-  }
-
-  // ---------- Feedback and learnings
-  async function saveFeedback() {
-    const id = $("fVideo").value, text = $("fText").value.trim();
-    if (!id || !text) { msg("Pick a video and write feedback."); return; }
-    const rec = { video: $("fVideo").selectedOptions[0].textContent, video_id: id,
-      rating: $("fRating").value, text, at: new Date().toISOString() };
-    await uploadNew(`feedback-${Date.now()}.json`, folders.feedback, "application/json",
-      new Blob([JSON.stringify(rec, null, 2)], { type: "application/json" }));
-    $("fText").value = ""; msg("Feedback saved; it is used for the next video.");
-    loadLearnings();
-  }
-  async function loadLearnings() {
-    const l = await readJsonByName("learnings.json", []).catch(() => ({ data: [] }));
-    const box = $("learn"); box.textContent = "";
-    const items = Array.isArray(l.data) ? l.data : [];
-    if (!items.length) box.textContent = "Nothing yet. Each video you rate changes the next brief.";
-    items.slice(-20).reverse().forEach((x) => {
-      const c = el("div", "", "card");
-      c.appendChild(el("div", x.change || x.text || JSON.stringify(x)));
-      c.appendChild(el("div", (x.video ? x.video + " · " : "") + fmtT(x.at), "muted"));
-      box.appendChild(c);
-    });
-  }
-
-  // ---------- Settings (settings.json in root)
-  async function loadSettings() {
-    const s = await readJsonByName("settings.json", {}).catch(() => ({ data: {} }));
-    settings = Object.assign({ replies: "default", delete: "default", voice: "record", poll_minutes: 5 }, s.data || {});
-    $("sReplies").value = settings.replies; $("sDelete").value = settings.delete;
-    $("sVoice").value = settings.voice; $("sPoll").value = String(settings.poll_minutes);
-  }
-  async function saveSettings() {
-    settings = { replies: $("sReplies").value, delete: $("sDelete").value, voice: $("sVoice").value,
-      poll_minutes: Number($("sPoll").value) };
-    await writeJsonByName("settings.json", settings);
-    msg("Settings saved");
-    schedulePoll();
-  }
-
-  // ---------- Narration recording -> Drive resource/<date>/
   let rec = null, chunks = [];
   async function recStart() {
-    const date = $("rDate").value; if (!date) { msg("Pick a date first."); return; }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!navigator.mediaDevices || !window.MediaRecorder) return msg("Recording is not supported in this browser. Upload a voice file instead.");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     rec = new MediaRecorder(stream); chunks = [];
-    rec.ondataavailable = (e) => chunks.push(e.data);
-    rec.start(); $("recStart").disabled = true; $("recStop").disabled = false; $("recState").textContent = "Recording…";
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.start();
+    $("recStart").disabled = true; $("recStop").disabled = false;
+    $("recState").textContent = ""; const dot = el("span", "", "rec"); $("recState").appendChild(dot); $("recState").appendChild(document.createTextNode(" Recording"));
   }
   async function recStop() {
-    const date = $("rDate").value;
-    await new Promise((res) => { rec.onstop = res; rec.stop(); rec.stream.getTracks().forEach((t) => t.stop()); });
-    $("recStart").disabled = false; $("recStop").disabled = true;
-    const blob = new Blob(chunks, { type: "audio/webm" });
-    const dateF = await ensureFolder(date, folders.resource);
-    await uploadNew(`narration-${Date.now()}.webm`, dateF, "audio/webm", blob);
-    $("recState").textContent = "Saved to resource/" + date; msg("Narration saved to Drive");
+    await new Promise((res) => { rec.onstop = res; rec.stop(); });
+    rec.stream.getTracks().forEach((t) => t.stop());
+    $("recStart").disabled = false; $("recStop").disabled = true; $("recState").textContent = "Saving…";
+    const type = rec.mimeType || "audio/webm";
+    const ext = type.includes("mp4") ? "m4a" : "webm";
+    await uploadNew(`voice-${Date.now()}.${ext}`, dayFolder, type, new Blob(chunks, { type }));
+    $("recState").textContent = "Saved"; await loadDayFiles();
   }
 
-  // ---------- Live polling (interval from settings) and navigation
+  // ---------- VIDEOS: preview + feedback (publish list is publish.js)
+  let playing = null;
+  async function openPlayer(item) {
+    playing = item;
+    $("playerCard").hidden = false; $("playerTitle").textContent = item.title || item.name;
+    const p = $("player"); if (p.src) URL.revokeObjectURL(p.src);
+    p.removeAttribute("src"); msg("Loading video…");
+    p.src = URL.createObjectURL(await fileBlob(item.video_id));
+    $("playerCard").scrollIntoView({ behavior: "smooth" });
+  }
+  async function saveFeedback() {
+    if (!playing) return msg("Open a video first.");
+    const text = $("fText").value.trim(), rating = segValue("fRating");
+    if (!text && !rating) return msg("Pick a rating or write a note.");
+    const rec = { video: playing.title || playing.name, video_id: playing.video_id, rating, text, at: new Date().toISOString() };
+    await uploadNew(`feedback-${Date.now()}.json`, folders.feedback, "application/json", new Blob([JSON.stringify(rec, null, 2)]));
+    $("fText").value = ""; $("fRating").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    msg("Thanks. Claude uses this for the next video.");
+  }
+  async function archiveSweep(items) {
+    const old = Object.values(items).filter((it) => it.state === "uploaded" && it.uploaded_at && Date.now() - new Date(it.uploaded_at) >= 30 * 864e5 && !it.archived);
+    if (!old.length) return [];
+    if (settings.delete !== "automatic") return old;       // Default: the owner confirms each one
+    for (const it of old) await trashVideo(it, true);
+    return [];
+  }
+  async function trashVideo(it, auto) {
+    await api(`${DRIVE}/files/${it.video_id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
+    const q = await readJsonByName("queue.json", { items: {} });
+    const items = (q.data && q.data.items) || {};
+    if (items[it.video_id]) items[it.video_id] = Object.assign({}, items[it.video_id], { archived: true, archived_at: new Date().toISOString() });
+    await writeJsonByName("queue.json", { items });
+    if (!auto) msg("Moved to Drive trash (recoverable for 30 days)");
+  }
+
+  // ---------- CHANNEL: stats and comments with replies
+  async function loadStats() {
+    const ch = ((await api(`${YT}/channels?part=id,statistics&mine=true`)).items || [])[0];
+    if (!ch) return null;
+    $("subs").textContent = $("subsHome").textContent = fmtN(ch.statistics.subscriberCount);
+    $("totalViews").textContent = fmtN(ch.statistics.viewCount);
+    const ymd = (d) => d.toISOString().slice(0, 10);
+    try {
+      const a = await api(`${ANALYTICS}?ids=channel==MINE&startDate=${ymd(new Date(Date.now() - 7 * 864e5))}&endDate=${ymd(new Date())}&metrics=views`);
+      $("views").textContent = fmtN(a.rows && a.rows[0] ? a.rows[0][0] : 0);
+    } catch (e) { $("views").textContent = "–"; }
+    return ch;
+  }
+  function draftReply(c) {
+    const name = (c.authorDisplayName || "").trim();
+    const greet = name ? `Thanks ${name}!` : "Thanks for watching!";
+    return greet + ((c.textDisplay || "").includes("?") ? " Good question. I will cover it in an upcoming video." : " Glad it helped. More soon.");
+  }
+  async function postReply(parentId, text) {
+    return api(`${YT}/comments?part=snippet`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ snippet: { parentId, textOriginal: text } }) });
+  }
+  async function loadLive() {
+    const ch = await loadStats();
+    $("liveAt").textContent = "Updated " + new Date().toLocaleTimeString();
+    const box = $("comments");
+    if (!ch) return empty(box, "No YouTube channel found for this account.");
+    const c = await api(`${YT}/commentThreads?part=snippet&allThreadsRelatedToChannelId=${ch.id}&order=time&maxResults=15`);
+    const threads = c.items || [];
+    if (!threads.length) return empty(box, "No comments yet.");
+    const drafts = (await readJsonByName("reply_drafts.json", {})).data || {};
+    const replied = (await readJsonByName("replied.json", {})).data || {};
+    box.textContent = "";
+    for (const t of threads) {
+      const s = t.snippet.topLevelComment.snippet, id = t.snippet.topLevelComment.id;
+      const card = el("div");
+      card.appendChild(el("div", s.authorDisplayName, "muted"));
+      card.appendChild(el("div", (s.textDisplay || "").replace(/<[^>]+>/g, "")));
+      const done = replied[id] || t.snippet.totalReplyCount > 0;
+      if (done) { card.appendChild(el("span", "Replied", "pill ok")); box.appendChild(card); continue; }
+      const draft = drafts[id] || draftReply(s);
+      if (settings.replies === "automatic") {
+        try { await postReply(id, draft); replied[id] = new Date().toISOString(); card.appendChild(el("span", "Auto-replied", "pill ok")); }
+        catch (e) { card.appendChild(el("span", "Reply failed: " + e.message, "pill bad")); }
+      } else {
+        const ta = el("textarea"); ta.value = draft; card.appendChild(ta);
+        const b = el("button", "Post reply", "btn");
+        b.onclick = guard(async () => { await postReply(id, ta.value.trim()); replied[id] = new Date().toISOString(); await writeJsonByName("replied.json", replied); msg("Reply posted"); loadLive(); });
+        card.appendChild(b);
+      }
+      box.appendChild(card);
+    }
+    if (settings.replies === "automatic") await writeJsonByName("replied.json", replied);
+  }
+
+  // ---------- SETTINGS
+  const DEFAULTS = { replies: "default", delete: "default", voice: "record", poll_minutes: 5 };
+  async function loadSettings() {
+    const s = await readJsonByName("settings.json", {});
+    settings = Object.assign({}, DEFAULTS, s.data || {});
+    if (settings.voice === "browser") settings.voice = "auto";
+    document.querySelectorAll("[data-setting]").forEach((box) => {
+      const key = box.dataset.setting;
+      box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(String(settings[key]) === b.dataset.v)));
+      wireSeg(box);
+    });
+  }
+  async function saveSettings() {
+    const next = {};
+    document.querySelectorAll("[data-setting]").forEach((box) => {
+      const b = box.querySelector('[aria-pressed="true"]'); const k = box.dataset.setting;
+      next[k] = k === "poll_minutes" ? Number(b ? b.dataset.v : 5) : (b ? b.dataset.v : DEFAULTS[k]);
+    });
+    settings = next; await writeJsonByName("settings.json", settings); msg("Settings saved"); schedulePoll();
+  }
+
+  // ---------- navigation and start
   let pollTimer = null;
   function schedulePoll() {
     clearInterval(pollTimer);
-    const mins = Number(settings.poll_minutes || 5);
-    pollTimer = setInterval(() => loadLive().catch(() => {}), mins * 60000);
+    pollTimer = setInterval(() => { if (page === "channel") loadLive().catch(() => {}); }, Number(settings.poll_minutes || 5) * 60e3);
   }
-  function show(page) {
-    document.querySelectorAll("[data-page]").forEach((s) => s.classList.toggle("hidden", s.dataset.page !== page));
-    document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === page ? "page" : "false"));
-    const run = { home: loadHome, content: loadContent, videos: loadVideos, publish: () => window.StudioPublish.render(), live: loadLive, feedback: async () => { await loadVideos(); await loadLearnings(); }, settings: loadSettings };
-    (run[page] || (() => {}))().catch((e) => msg(e.message));
+  function show(next) {
+    page = next;
+    document.querySelectorAll("[data-page]").forEach((s) => (s.hidden = s.dataset.page !== next));
+    document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === next ? "page" : "false"));
+    const run = { home: loadHome, plan: loadRows, videos: () => window.StudioPublish.render(), channel: loadLive, settings: loadSettings };
+    Promise.resolve().then(run[next]).catch((e) => msg(e.message));
+    window.scrollTo({ top: 0 });
   }
   async function onSignedIn() {
-    $("login").hidden = true; $("app").classList.remove("hidden"); $("tabs").classList.remove("hidden");
-    $("signout").hidden = false; $("who").textContent = "Signed in";
+    $("login").hidden = true; $("app").hidden = false; $("tabs").hidden = false; $("signout").hidden = false;
     try {
-      await loadFolders(); await loadSettings(); schedulePoll(); show("home");
+      const me = await api(`${DRIVE}/about?fields=user(displayName,emailAddress)`);
+      $("who").textContent = me.user.displayName || me.user.emailAddress || "Signed in";
+      await loadFolders(); await loadSettings(); schedulePoll(); show(page);
     } catch (e) { msg(e.message); }
   }
 
-  // ---------- shared helpers for publish.js
   window.Studio = {
-    api, msg, el, fmtT, token: () => token, folders: () => folders,
-    readJsonByName, writeJsonByName, uploadNew, findInFolder, ensureFolder, DRIVE, UPLOAD,
-    refreshVideos: () => loadVideos(),
+    api, msg, el, fmtT, empty, guard, token: () => token, folders: () => folders, settings: () => settings,
+    readJsonByName, writeJsonByName, uploadNew, findInFolder, ensureFolder, fileBlob, openPlayer, archiveSweep, trashVideo,
+    DRIVE, UPLOAD,
   };
 
-  // ---------- wiring
   $("signin").onclick = signIn;
-  $("signout").onclick = () => { if (token) google.accounts.oauth2.revoke(token, () => {}); token = null; location.reload(); };
-  $("cSave").onclick = () => saveRow().catch((e) => msg(e.message));
-  $("refreshLive").onclick = () => loadLive().catch((e) => msg(e.message));
-  $("fSave").onclick = () => saveFeedback().catch((e) => msg(e.message));
-  $("sSave").onclick = () => saveSettings().catch((e) => msg(e.message));
-  $("recStart").onclick = () => recStart().catch((e) => msg(e.message));
-  $("recStop").onclick = () => recStop().catch((e) => msg(e.message));
+  $("signout").onclick = signOut;
+  wireSeg($("reqKind")); wireSeg($("fRating"));
+  $("reqSend").onclick = guard(sendRequest);
+  $("newRow").onclick = () => editRow(null);
+  $("cCancel").onclick = () => ($("rowEditor").hidden = true);
+  $("cSave").onclick = guard(saveRow);
+  $("dayClose").onclick = () => ($("dayPanel").hidden = true);
+  $("dayUpload").onchange = guard((e) => uploadDayFiles(Array.from(e.target.files)));
+  $("recStart").onclick = guard(recStart);
+  $("recStop").onclick = guard(recStop);
+  $("playerClose").onclick = () => { $("playerCard").hidden = true; $("player").pause(); };
+  $("fSave").onclick = guard(saveFeedback);
+  $("refreshLive").onclick = guard(loadLive);
+  $("sSave").onclick = guard(saveSettings);
   document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
-  document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   initAuth();
 })();
