@@ -161,7 +161,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await card.locator("input").nth(1).fill("cache, system design");
   await card.locator('input[type="datetime-local"]').fill("2030-01-01T10:00");
   await card.locator('input[type="file"]').setInputFiles({ name: "thumb.png", mimeType: "image/png", buffer: Buffer.from("t") });
-  await card.getByText("Suggest title and description with Gemini").click();
+  await card.getByText("Suggest with Gemini").click();
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Filled in"));
   check("Gemini fills title and description", (await card.locator("input").nth(0).inputValue()) === "Caching in 60 seconds");
   await card.locator("input").nth(0).fill("Why caches make apps fast");

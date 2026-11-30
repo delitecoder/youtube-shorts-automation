@@ -164,7 +164,7 @@
       const row = el("li", "", "item");
       const left = el("div");
       left.className = "grow"; left.appendChild(el("div", r.topic, "title"));
-      left.appendChild(el("div", `${r.kind === "long" ? "Long video" : "Short"} · ${fmtT(r.created_at)}${r.note ? " · " + r.note : ""}`, "sub"));
+      left.appendChild(el("div", `${r.kind === "long" ? "Long video" : "Short"}, requested ${fmtT(r.created_at)}${r.note ? ". " + r.note : ""}`, "sub"));
       row.appendChild(left);
       const cls = { done: "ok", failed: "bad", working: "warn" }[r.status] || "";
       row.appendChild(el("span", { pending: "Waiting", working: "In progress", done: "Done", failed: "Failed" }[r.status] || r.status, "chip " + cls));
@@ -333,7 +333,7 @@
     if (!notes.length) empty(nb, "Nothing new."); else { nb.textContent = ""; notes.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.text)); d.appendChild(el("div", fmtT(x.at), "sub")); nb.appendChild(d); }); }
     const l = await readJsonByName("learnings.json", []);
     const lb = $("learn"); const items = Array.isArray(l.data) ? l.data.slice(-6).reverse() : [];
-    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + " · " : "") + fmtT(x.at), "sub")); lb.appendChild(d); }); }
+    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + ", " : "") + fmtT(x.at), "sub")); lb.appendChild(d); }); }
     loadStats().catch(() => {});
   }
 

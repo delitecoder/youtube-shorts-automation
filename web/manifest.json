@@ -3,7 +3,7 @@
   "short_name": "Studio",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#EEECF9",
-  "theme_color": "#241E5E",
+  "background_color": "#0B1024",
+  "theme_color": "#0B1024",
   "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
 }

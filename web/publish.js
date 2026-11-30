@@ -96,7 +96,7 @@
     const tags = Object.assign(document.createElement("input"), { value: (it.tags || []).join(", "), disabled: !editable });
     const when = Object.assign(document.createElement("input"), { type: "datetime-local", value: toLocalInput(it.publish_at), disabled: !editable });
     const thumbInput = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
-    const gem = S().el("button", "Suggest title and description with Gemini", "wide");
+    const gem = S().el("button", "Suggest with Gemini", "wide");
     gem.disabled = !editable;
     gem.onclick = () => guard(async () => {
       gem.textContent = "Asking Gemini…";
@@ -106,7 +106,7 @@
         if (m) title.value = m[1].trim().slice(0, TITLE_MAX);
         if (d) desc.value = d[1].trim();
         S().msg("Filled in. Review and press Save.");
-      } finally { gem.textContent = "Suggest title and description with Gemini"; }
+      } finally { gem.textContent = "Suggest with Gemini"; }
     });
     c.appendChild(gem);
     c.appendChild(field("Title", title));
