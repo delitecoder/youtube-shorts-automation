@@ -142,3 +142,7 @@ critical rules; a model instruction alone is never treated as a sufficient contr
     cloud resource is added without the owner's approval.
 12. The dashboard shows live views and comments (refreshed on a timer, default 5 minutes), and every automation
     setting can be switched between Default and Automatic.
+13. Owner rules written in the dashboard (Drive `owner_rules.md`) are read at the start of every run and followed
+    on top of this file. If one conflicts with a CLAUDE.md hard rule, the hard rule wins and the run says so.
+14. Every scheduled run records its status (`content-heartbeat`) so the dashboard can show when Claude last ran or
+    is out of usage. Replies are never posted to the channel's own comments.

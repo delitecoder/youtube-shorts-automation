@@ -25,9 +25,10 @@
     if (cls) e.className = cls;
     return e;
   }
-  function empty(box, text) { box.textContent = ""; box.appendChild(el("div", text, "empty")); }
+  function empty(box, text) { box.textContent = ""; box.appendChild(el(box.tagName === "UL" ? "li" : "div", text, "empty")); }
   const fmtN = (n) => (n == null ? "–" : Number(n).toLocaleString());
   const fmtT = (iso) => { try { return new Date(iso).toLocaleString(); } catch (e) { return iso || ""; } };
+  const fmtD = (d) => { try { return new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); } catch (e) { return d; } };
   const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
   function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -160,13 +161,13 @@
     }));
     box.textContent = "";
     items.filter(Boolean).forEach((r) => {
-      const row = el("div", "", "item");
+      const row = el("li", "", "item");
       const left = el("div");
-      left.appendChild(el("div", r.topic));
-      left.appendChild(el("div", `${r.kind === "long" ? "Long video" : "Short"} · ${fmtT(r.created_at)}${r.note ? " · " + r.note : ""}`, "muted"));
+      left.className = "grow"; left.appendChild(el("div", r.topic, "title"));
+      left.appendChild(el("div", `${r.kind === "long" ? "Long video" : "Short"} · ${fmtT(r.created_at)}${r.note ? " · " + r.note : ""}`, "sub"));
       row.appendChild(left);
       const cls = { done: "ok", failed: "bad", working: "warn" }[r.status] || "";
-      row.appendChild(el("span", { pending: "Waiting", working: "In progress", done: "Done", failed: "Failed" }[r.status] || r.status, "pill " + cls));
+      row.appendChild(el("span", { pending: "Waiting", working: "In progress", done: "Done", failed: "Failed" }[r.status] || r.status, "chip " + cls));
       box.appendChild(row);
     });
   }
@@ -176,12 +177,12 @@
     suggestions = Array.isArray(data) ? data.slice(0, 5) : [];
     const sel = $("reqSuggest"); sel.length = 1;
     suggestions.forEach((x, i) => { const o = el("option", `${x.topic}${x.kind === "long" ? " (long)" : ""}`); o.value = String(i); sel.appendChild(o); });
-    sel.options[0].textContent = suggestions.length ? "Choose a suggestion, or write your own below" : "Suggestions appear after Claude's next run";
+    sel.options[0].textContent = suggestions.length ? "Pick an idea, or write your own" : "Ideas appear after Claude's first daily run";
   }
   function pickSuggestion() {
     const x = suggestions[Number($("reqSuggest").value)];
     if (!x) return;
-    $("reqTopic").value = x.topic || ""; $("reqNotes").value = x.description || "";
+    $("reqTopic").value = x.topic || ""; $("reqNotes").value = x.description || ""; $("reqSuggestDesc").textContent = x.description || "";
     $("reqKind").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === (x.kind === "long" ? "long" : "short"))));
   }
 
@@ -212,25 +213,127 @@
       if (!fid) continue;
       const n = await dayNeeds(fid.id);
       if (!n.missing.length) continue;
-      const row = el("div", "", "item");
-      const left = el("div"); left.appendChild(el("div", `${r[0]} · ${r[1] || ""}`)); left.appendChild(el("div", "Needs " + n.missing.join(" and "), "muted"));
-      const go = el("button", "Upload", "btn");
+      const row = el("li", "", "item");
+      const left = el("div", "", "grow"); left.appendChild(el("div", r[1] || "Untitled", "title")); left.appendChild(el("div", `${fmtD(r[0])}: needs ${n.missing.join(" and ")}`, "sub"));
+      const go = el("button", "Upload", "primary");
       go.onclick = guard(async () => { show("plan"); await openDay({ date: r[0], title: r[1] || r[0], body: r[2] || "" }); });
       row.appendChild(left); row.appendChild(go); box.appendChild(row);
     }
     $("needsCard").hidden = !box.children.length;
   }
 
+  // ---------- production track: Idea -> Script -> Resources -> Render -> Publish
+  const STAGES = ["Idea", "Script", "Resources", "Render", "Publish"];
+  function track(stage, label) {
+    const wrap = el("div");
+    const ol = el("ol", "", "track"); ol.setAttribute("aria-label", `Stage ${stage + 1} of 5: ${STAGES[stage]}`);
+    STAGES.forEach((_, i) => ol.appendChild(el("li", "", i < stage ? "done" : i === stage ? "now" : "")));
+    wrap.appendChild(ol);
+    const st = el("div", "", "stage"); st.appendChild(el("b", STAGES[stage])); st.appendChild(document.createTextNode(" " + label));
+    wrap.appendChild(st);
+    return wrap;
+  }
+  async function loadPipeline() {
+    const box = $("pipeline");
+    const [d, q, reqFiles] = await Promise.all([
+      api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A2:C500`).catch(() => ({ values: [] })),
+      readJsonByName("queue.json", { items: {} }), findInFolder("", folders.requests)]);
+    const queue = Object.values((q.data && q.data.items) || {});
+    const today = todayIST();
+    const rows = (d.values || []).filter((r) => r[0] >= today).sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(0, 6);
+    const items = [];
+    for (const r of rows) {
+      const vids = queue.filter((v) => (v.name || "").startsWith(r[0]));
+      let stage = 0, label = "Claude writes the script at its next check";
+      const f = (await findInFolder(r[0], folders.resource, FOLDER_MIME))[0];
+      if (f) {
+        const n = await dayNeeds(f.id);
+        if (n.hasBrief) { stage = 1; label = n.missing.length ? "Needs " + n.missing.join(" and ") : "All resources in; rendering at the next check"; if (!n.missing.length) stage = 3; }
+        if (n.hasBrief && n.missing.length) stage = 2;
+      }
+      if (vids.length) {
+        const v = vids[0]; stage = 4;
+        label = v.state === "uploaded" ? "Uploaded, goes public at the set time" : "Ready to review and publish";
+        if (v.state === "uploaded") stage = 5;
+      }
+      items.push({ date: r[0], title: r[1] || "Untitled", stage, label, row: r });
+    }
+    const pending = [];
+    for (const f of reqFiles.slice(0, 5)) {
+      try { const x = JSON.parse(await (await fileBlob(f.id)).text()); if (x.status === "pending") pending.push(x); } catch (e) {}
+    }
+    box.textContent = "";
+    pending.forEach((x) => {
+      const li = el("li"); li.appendChild(el("div", x.topic, "title")); li.appendChild(el("div", "Requested " + fmtT(x.created_at), "sub"));
+      li.appendChild(track(0, "Waiting for Claude's next check")); box.appendChild(li);
+    });
+    items.forEach((it) => {
+      const li = el("li"); const head = el("div", "", "item");
+      const left = el("div", "", "grow"); left.appendChild(el("div", it.title, "title")); left.appendChild(el("div", it.date === today ? "Today" : fmtD(it.date), "sub"));
+      head.appendChild(left);
+      if (it.stage === 2) { const b = el("button", "Add resources", "primary"); b.onclick = guard(async () => { show("plan"); await openDay({ date: it.date, title: it.title }); }); head.appendChild(b); }
+      if (it.stage === 4) { const b = el("button", "Review", "primary"); b.onclick = () => show("videos"); head.appendChild(b); }
+      li.appendChild(head); li.appendChild(track(Math.min(it.stage, 4), it.label)); box.appendChild(li);
+    });
+    if (!box.children.length) empty(box, "Nothing in production. Start a video below or add a day in Plan.");
+  }
+
+  // ---------- Claude status (each run writes claude_status.json; silence means it could not run)
+  async function loadClaudeStatus() {
+    const s = (await readJsonByName("claude_status.json", null)).data;
+    const b = $("claudeStatus"), t = $("claudeStatusText");
+    const hourIST = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+    const active = hourIST >= 6 && hourIST <= 22;
+    if (!s || !s.last_run_at) { b.className = "banner warn"; t.textContent = "Claude has not checked in yet. The first scheduled check runs within the hour."; b.hidden = false; return; }
+    const mins = Math.round((Date.now() - new Date(s.last_run_at)) / 60e3);
+    const ago = mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+    if (s.outcome === "limit") { b.className = "banner warn"; t.textContent = `Claude is out of usage${s.note ? ": " + s.note : ""}. Requests wait until it resets.`; }
+    else if (active && mins > 130) { b.className = "banner warn"; t.textContent = `Claude has not run since ${fmtT(s.last_run_at)}. Its usage may be used up; requests wait until it resets.`; }
+    else { b.className = "banner ok"; t.textContent = `Claude checked ${ago}${s.note ? ": " + s.note : ""}. It checks every hour from 6 am to 10 pm.`; }
+    b.hidden = false;
+  }
+
+  // ---------- Gemini (through /api/gemini; the key stays on Vercel)
+  async function gemini(task, input) {
+    const r = await fetch("api/gemini", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ task, input: String(input || "").slice(0, 4000) }) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(j.error || `Gemini is unavailable (${r.status})`);
+    return j.text || "";
+  }
+  async function askGemini() {
+    const input = $("askInput").value.trim(), task = segValue("askTask") || "ask";
+    if (!input && task === "ask") return msg("Type a question first.");
+    $("askSend").disabled = true; $("askSend").textContent = "Thinking…";
+    try { const text = await gemini(task, input); const out = $("askOut"); out.textContent = text; out.hidden = false; }
+    finally { $("askSend").disabled = false; $("askSend").textContent = "Ask"; }
+  }
+
+  // ---------- owner rules (Drive owner_rules.md, read by every Claude run)
+  async function loadRules() {
+    const f = (await findInFolder("owner_rules.md", C.ROOT_FOLDER_ID))[0];
+    $("rulesText").value = f ? await (await fileBlob(f.id)).text() : "";
+  }
+  async function saveRules() {
+    const text = $("rulesText").value;
+    const f = (await findInFolder("owner_rules.md", C.ROOT_FOLDER_ID))[0];
+    if (f) await api(`${UPLOAD}/files/${f.id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "text/markdown" }, body: text });
+    else await uploadNew("owner_rules.md", C.ROOT_FOLDER_ID, "text/markdown", new Blob([text], { type: "text/markdown" }));
+    msg("Rules saved. Claude follows them from its next run.");
+  }
+
   async function loadHome() {
+    loadClaudeStatus().catch(() => {});
+    loadPipeline().catch((e) => msg(e.message));
     loadRequests().catch((e) => msg(e.message));
     loadSuggestions().catch(() => {});
     loadNeeds().catch(() => {});
     const n = await readJsonByName("notifications.json", []);
     const nb = $("notes"); const notes = (n.data || []).slice(-8).reverse();
-    if (!notes.length) empty(nb, "Nothing new."); else { nb.textContent = ""; notes.forEach((x) => { const d = el("div"); d.appendChild(el("div", x.text)); d.appendChild(el("div", fmtT(x.at), "muted")); nb.appendChild(d); }); }
+    if (!notes.length) empty(nb, "Nothing new."); else { nb.textContent = ""; notes.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.text)); d.appendChild(el("div", fmtT(x.at), "sub")); nb.appendChild(d); }); }
     const l = await readJsonByName("learnings.json", []);
     const lb = $("learn"); const items = Array.isArray(l.data) ? l.data.slice(-6).reverse() : [];
-    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("div"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + " · " : "") + fmtT(x.at), "muted")); lb.appendChild(d); }); }
+    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + " · " : "") + fmtT(x.at), "sub")); lb.appendChild(d); }); }
     loadStats().catch(() => {});
   }
 
@@ -245,12 +348,12 @@
     box.textContent = "";
     const today = todayIST();
     rowsCache.sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((r) => {
-      const row = el("div", "", "item");
+      const row = el("li", "", "item");
       const left = el("div"); left.style.flex = "1"; left.style.cursor = "pointer";
-      left.appendChild(el("div", r.title || "(no title)"));
-      left.appendChild(el("div", r.date + (r.date === today ? " · today" : r.date < today ? " · past" : ""), "muted"));
+      left.className = "grow"; left.appendChild(el("div", r.title || "Untitled", "title"));
+      left.appendChild(el("div", r.date === today ? "Today" : (r.date < today ? "Done, " : "") + fmtD(r.date), "sub"));
       left.onclick = guard(() => openDay(r));
-      const edit = el("button", "Edit", "ghost"); edit.onclick = () => editRow(r);
+      const edit = el("button", "Edit", "quiet"); edit.onclick = () => editRow(r);
       row.appendChild(left); row.appendChild(edit); box.appendChild(row);
     });
   }
@@ -274,7 +377,7 @@
   let dayFolder = null, dayDate = "";
   async function openDay(r) {
     dayDate = r.date; dayFolder = await ensureFolder(r.date, folders.resource);
-    $("dayPanel").hidden = false; $("dayTitle").textContent = r.title; $("dayName").textContent = r.date;
+    $("dayPanel").hidden = false; $("dayTitle").textContent = `${r.title}, ${fmtD(r.date)}`; $("dayName").textContent = r.date;
     await Promise.all([loadDayFiles(), loadBrief()]);
     await renderDayNeeds();
     $("dayPanel").scrollIntoView({ behavior: "smooth" });
@@ -282,7 +385,7 @@
   async function renderDayNeeds() {
     const n = await dayNeeds(dayFolder), box = $("dayNeeds"); box.textContent = "";
     if (!n.hasBrief) return;
-    box.appendChild(el("div", n.missing.length ? "Still needed: " + n.missing.join(" and ") + "." : "All resources are in. Claude builds the video at its next run.", n.missing.length ? "need" : "pill ok"));
+    box.appendChild(el("div", n.missing.length ? "Still needed: " + n.missing.join(" and ") + "." : "All resources are in. Claude builds the video at its next run.", n.missing.length ? "need" : "chip ok"));
   }
   async function loadDayFiles() {
     const files = (await findInFolder("", dayFolder)).filter((f) => !f.name.startsWith("brief"));
@@ -291,16 +394,18 @@
     box.textContent = "";
     files.forEach((f) => {
       const kind = f.mimeType.startsWith("image/") ? "Image" : f.mimeType.startsWith("audio/") || f.name.endsWith(".webm") ? "Voice" : f.mimeType.startsWith("video/") ? "Clip" : "File";
-      const row = el("div", "", "item"); row.appendChild(el("span", f.name)); row.appendChild(el("span", kind, "pill")); box.appendChild(row);
+      const row = el("li", "", "item"); row.appendChild(el("span", f.name)); row.appendChild(el("span", kind, "chip")); box.appendChild(row);
     });
   }
   function copyBlock(title, lines) {
-    const wrap = el("div");
-    wrap.appendChild(el("h3", title));
+    const wrap = el("div"); wrap.style.marginTop = "14px";
+    wrap.appendChild(el("div", title, "sub"));
     (lines || []).forEach((t) => {
-      const p = el("pre", t); const b = el("button", "Copy", "ghost");
-      b.onclick = () => navigator.clipboard.writeText(t).then(() => msg("Copied"), () => msg("Copy failed"));
-      wrap.appendChild(p); wrap.appendChild(b);
+      const row = el("div", "", "item"); row.style.alignItems = "flex-start";
+      const p = el("pre", t); p.style.flex = "1"; p.style.margin = "6px 0";
+      const b = el("button", "Copy", "quiet"); b.setAttribute("aria-label", "Copy: " + t.slice(0, 40));
+      b.onclick = () => navigator.clipboard.writeText(t).then(() => msg("Copied"), () => msg("Copy didn't work; select the text instead"));
+      row.appendChild(p); row.appendChild(b); wrap.appendChild(row);
     });
     return wrap;
   }
@@ -311,7 +416,7 @@
       const b = (await readJsonByName(`brief-${fmt}.json`, null, dayFolder)).data;
       if (!b) continue;
       found = true;
-      box.appendChild(el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? " · style: " + b.style : "")));
+      const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${b.style.replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
       const seo = b.seo || {};
       if (seo.title_options) box.appendChild(copyBlock("Title options", seo.title_options));
       if (b.hooks) box.appendChild(copyBlock("Hooks", b.hooks));
@@ -420,20 +525,20 @@
     box.textContent = "";
     for (const t of threads) {
       const s = t.snippet.topLevelComment.snippet, id = t.snippet.topLevelComment.id;
-      const card = el("div");
-      card.appendChild(el("div", s.authorDisplayName, "muted"));
+      const card = el("li");
+      card.appendChild(el("div", s.authorDisplayName, "title"));
       card.appendChild(el("div", (s.textDisplay || "").replace(/<[^>]+>/g, "")));
       const own = s.authorChannelId && s.authorChannelId.value === ch.id;
-      if (own) { card.appendChild(el("span", "Your comment", "pill")); box.appendChild(card); continue; }
+      if (own) { card.appendChild(el("span", "Your comment", "chip")); box.appendChild(card); continue; }
       const done = replied[id] || t.snippet.totalReplyCount > 0;
-      if (done) { card.appendChild(el("span", "Replied", "pill ok")); box.appendChild(card); continue; }
+      if (done) { card.appendChild(el("span", "Replied", "chip ok")); box.appendChild(card); continue; }
       const draft = drafts[id] || draftReply(s);
       if (settings.replies === "automatic") {
-        try { await postReply(id, draft); replied[id] = new Date().toISOString(); card.appendChild(el("span", "Auto-replied", "pill ok")); }
-        catch (e) { card.appendChild(el("span", "Reply failed: " + e.message, "pill bad")); }
+        try { await postReply(id, draft); replied[id] = new Date().toISOString(); card.appendChild(el("span", "Auto-replied", "chip ok")); }
+        catch (e) { card.appendChild(el("span", "Reply failed: " + e.message, "chip bad")); }
       } else {
-        const ta = el("textarea"); ta.value = draft; card.appendChild(ta);
-        const b = el("button", "Post reply", "btn");
+        const ta = el("textarea"); ta.value = draft; ta.style.marginTop = "8px"; card.appendChild(ta);
+        const b = el("button", "Post reply", "primary");
         b.onclick = guard(async () => { await postReply(id, ta.value.trim()); replied[id] = new Date().toISOString(); await writeJsonByName("replied.json", replied); msg("Reply posted"); loadLive(); });
         card.appendChild(b);
       }
@@ -473,7 +578,7 @@
     page = next;
     document.querySelectorAll("[data-page]").forEach((s) => (s.hidden = s.dataset.page !== next));
     document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === next ? "page" : "false"));
-    const run = { home: loadHome, plan: loadRows, videos: () => window.StudioPublish.render(), channel: loadLive, settings: loadSettings };
+    const run = { home: loadHome, plan: loadRows, videos: () => window.StudioPublish.render(), channel: loadLive, settings: () => Promise.all([loadSettings(), loadRules()]) };
     Promise.resolve().then(run[next]).catch((e) => msg(e.message));
     window.scrollTo({ top: 0 });
   }
@@ -488,7 +593,7 @@
 
   window.Studio = {
     api, msg, el, fmtT, empty, guard, token: () => token, folders: () => folders, settings: () => settings,
-    readJsonByName, writeJsonByName, uploadNew, findInFolder, ensureFolder, fileBlob, openPlayer, archiveSweep, trashVideo,
+    readJsonByName, writeJsonByName, uploadNew, findInFolder, ensureFolder, fileBlob, openPlayer, archiveSweep, trashVideo, gemini,
     DRIVE, UPLOAD,
   };
 
@@ -496,6 +601,9 @@
   $("signout").onclick = signOut;
   wireSeg($("reqKind")); wireSeg($("fRating"));
   $("reqSuggest").onchange = pickSuggestion;
+  wireSeg($("askTask"));
+  $("askSend").onclick = guard(askGemini);
+  $("rulesSave").onclick = guard(saveRules);
   $("reqSend").onclick = guard(sendRequest);
   $("newRow").onclick = () => editRow(null);
   $("cCancel").onclick = () => ($("rowEditor").hidden = true);

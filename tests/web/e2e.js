@@ -2,10 +2,13 @@
  * Usage: node tests/web/e2e.js <url-of-served-web-dir>   (prints JSON; exit 1 on failure) */
 const { chromium } = require("playwright");
 const BASE = process.argv[2];
+const SHOTS = process.env.SHOTS || "";
 const ROOT = "1DrkaYk2eLFrR87ERSIWMVzlVlwct-m2V";
 let nextId = 1;
 const files = { [ROOT]: { id: ROOT, name: "root", mimeType: "application/vnd.google-apps.folder", parents: [], body: "" } };
-const sheet = [["date", "title", "content"]];
+const sheet = [["date", "title", "content"], ["2030-01-02", "Why your UPI payment says pending", "Talk to the viewer"]];
+files.status = { id: "status", name: "claude_status.json", parents: [ROOT], mimeType: "application/json",
+  body: JSON.stringify({ last_run_at: "2020-01-01T08:00:00+05:30", outcome: "ok", note: "" }) };
 files.sug = { id: "sug", name: "topic_suggestions.json", parents: [ROOT], mimeType: "application/json",
   body: JSON.stringify([{ topic: "Why UPI sometimes says pending", description: "Follow-up to your top video", kind: "short" },
                         { topic: "How Netflix streams to millions", description: "System design deep dive", kind: "long" }]) };
@@ -68,9 +71,16 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (process.env.DARK) await page.emulateMedia({ colorScheme: "dark" });
+  await ctx.route("**/api/gemini", (r) => { const b = JSON.parse(r.request().postData()); calls.gemini = b;
+    return json(r, { text: b.task === "title_description" ? "TITLE: Caching in 60 seconds\nDESCRIPTION: Why apps feel instant." : "1. Why UPI says pending\n2. How OTPs arrive" }); });
+  const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }); } };
   const toast = async () => (await page.textContent("#toast")) || "";
 
   await page.goto(BASE);
+  await page.waitForFunction(() => !document.getElementById("signin").disabled);
+  await shot("0-sign-in");
   check("sign-in screen shown first", await page.isVisible("#login") && !(await page.isVisible("#app")));
   await page.click("#signin");
   await page.waitForSelector("#app:not([hidden])");
@@ -81,12 +91,22 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.reload();
   await page.waitForSelector("#app:not([hidden])", { timeout: 5000 });
   check("still signed in after reload", !(await page.isVisible("#login")));
+  await page.waitForFunction(() => document.getElementById("pipeline").textContent.includes("UPI payment"));
+  check("production track lists upcoming days", (await page.locator("#pipeline .track").count()) >= 1);
+  await page.waitForSelector("#claudeStatus:not([hidden])");
+  check("warns when Claude has not run for hours", (await page.getAttribute("#claudeStatus", "class")).includes("warn"));
+  await shot("1-home");
 
   // Home: on-demand request
   await page.waitForFunction(() => document.getElementById("reqSuggest").options.length === 3);
   await page.selectOption("#reqSuggest", "1");
   check("suggestion fills topic, notes and kind", (await page.inputValue("#reqTopic")) === "How Netflix streams to millions" &&
     (await page.inputValue("#reqNotes")).includes("deep dive") && (await page.getAttribute('#reqKind [data-v="long"]', "aria-pressed")) === "true");
+  await page.fill("#askInput", "Ideas for next week");
+  await page.click('#askTask [data-v="topics"]');
+  await page.click("#askSend");
+  await page.waitForFunction(() => document.getElementById("askOut").textContent.length > 0);
+  check("Ask Gemini shows the answer", (await page.textContent("#askOut")).includes("UPI") && calls.gemini.task === "topics");
   await page.click('#reqKind [data-v="long"]');
   await page.fill("#reqTopic", "How CDNs work");
   await page.click("#reqSend");
@@ -109,6 +129,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForSelector("#dayPanel:not([hidden])");
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images"));
   check("day shows what is still needed", (await page.textContent("#dayNeeds")).includes("voice"));
+  await shot("2-plan-day");
   await page.setInputFiles("#dayUpload", [{ name: "01.png", mimeType: "image/png", buffer: Buffer.from("png") }, { name: "voice.m4a", mimeType: "audio/mp4", buffer: Buffer.from("aud") }]);
   await page.waitForFunction(() => document.getElementById("dayFiles").textContent.includes("voice.m4a"));
   const dayFolder = Object.values(files).find((f) => f.name === "2026-12-05");
@@ -119,8 +140,13 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.click('nav [data-tab="settings"]');
   await page.click('[data-setting="replies"] [data-v="automatic"]');
   await page.click('[data-setting="voice"] [data-v="auto"]');
+  await shot("5-settings");
   await page.click("#sSave");
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Settings saved"));
+  await page.fill("#rulesText", "Keep Shorts under 50 seconds.");
+  await page.click("#rulesSave");
+  await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Rules saved"));
+  check("owner rules saved to Drive", (Object.values(files).find((f) => f.name === "owner_rules.md") || {}).body === "Keep Shorts under 50 seconds.");
   const st = JSON.parse(Object.values(files).find((f) => f.name === "settings.json").body);
   check("settings saved to Drive", st.replies === "automatic" && st.voice === "auto" && st.delete === "default");
 
@@ -128,27 +154,32 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   const videos = Object.values(files).find((f) => f.name === "videos");
   add("2026-12-05-short-caching.mp4", [videos.id], "video/mp4", "vid");
   await page.click('nav [data-tab="videos"]');
-  await page.waitForSelector("#publishList .card");
-  const card = page.locator("#publishList .card").last();
+  await page.waitForSelector("#publishList .sheet");
+  const card = page.locator("#publishList .sheet").last();
   await card.locator("input").nth(0).fill("Why caches make apps fast");
   await card.locator("textarea").fill("A short tour of caching.");
   await card.locator("input").nth(1).fill("cache, system design");
   await card.locator('input[type="datetime-local"]').fill("2030-01-01T10:00");
   await card.locator('input[type="file"]').setInputFiles({ name: "thumb.png", mimeType: "image/png", buffer: Buffer.from("t") });
+  await card.getByText("Suggest title and description with Gemini").click();
+  await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Filled in"));
+  check("Gemini fills title and description", (await card.locator("input").nth(0).inputValue()) === "Caching in 60 seconds");
+  await card.locator("input").nth(0).fill("Why caches make apps fast");
+  await shot("3-videos");
   await card.getByText("Save", { exact: true }).click();
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Saved"));
-  await page.locator("#publishList .card").last().getByText("Mark ready").click();
-  await page.waitForFunction(() => [...document.querySelectorAll("#publishList .pill")].some((p) => p.textContent === "Ready"));
+  await page.locator("#publishList .sheet").last().getByText("Mark ready").click();
+  await page.waitForFunction(() => [...document.querySelectorAll("#publishList .chip")].some((p) => p.textContent === "Ready"));
   check("nothing uploaded before Publish", calls.ytUpload === 0);
-  await page.locator("#publishList .card").last().getByText("Publish", { exact: true }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll("#publishList .pill")].some((p) => p.textContent === "Uploaded"));
+  await page.locator("#publishList .sheet").last().getByText("Publish", { exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll("#publishList .chip")].some((p) => p.textContent === "Uploaded"));
   const queue = JSON.parse(Object.values(files).find((f) => f.name === "queue.json").body).items;
   const item = Object.values(queue)[0];
   check("publish uploads private with a schedule", calls.ytUpload === 1 && calls.ytMeta.status.privacyStatus === "private" && calls.ytMeta.status.publishAt.startsWith("2030"));
   check("thumbnail 403 keeps the video and marks thumbnail pending", item.state === "uploaded" && item.thumbnail_pending === true && item.youtube_id === "yt123");
 
   // Preview + feedback
-  await page.locator("#publishList .card").last().getByText("Preview & feedback").click();
+  await page.locator("#publishList .sheet").last().getByText("Preview & feedback").click();
   await page.waitForSelector("#playerCard:not([hidden])");
   await page.click('#fRating [data-v="5"]'); await page.fill("#fText", "Great pacing");
   await page.click("#fSave");
@@ -161,6 +192,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForFunction(() => document.getElementById("comments").textContent.includes("Auto-replied"));
   check("automatic mode replies once, never to the owner's own comment", calls.replies.length === 1 && calls.replies[0].snippet.parentId === "c1");
   check("own comment is labelled, not answered", (await page.textContent("#comments")).includes("Your comment"));
+  await shot("4-channel");
   check("channel stats shown", (await page.textContent("#subs")) === "120");
 
   // Sign out

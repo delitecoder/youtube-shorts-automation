@@ -58,12 +58,12 @@
     box.textContent = "";
     const toArchive = await S().archiveSweep(q.items);
     if (toArchive.length) {
-      const a = S().el("div", "", "card");
+      const a = S().el("div", "", "sheet");
       a.appendChild(S().el("h2", "30 days since upload"));
-      a.appendChild(S().el("p", "These videos are on YouTube. Remove the Drive copy to save space (it goes to Drive trash for 30 days).", "muted"));
+      a.appendChild(S().el("p", "These videos are on YouTube. Remove the Drive copy to save space (it goes to Drive trash for 30 days).", "sub"));
       toArchive.forEach((it) => {
         const r = S().el("div", "", "item"); r.appendChild(S().el("span", it.title || it.name));
-        const b = S().el("button", "Move to trash", "ghost");
+        const b = S().el("button", "Move to trash", "quiet");
         b.onclick = () => guard(async () => { await S().trashVideo(it, false); await render(); });
         r.appendChild(b); a.appendChild(r);
       });
@@ -77,15 +77,18 @@
   }
 
   function card(it, q) {
-    const c = S().el("div", "", "card");
-    const head = S().el("div", "", "row spread");
-    head.appendChild(S().el("b", it.name || it.video_id));
-    const pill = S().el("span", STATES[it.state] || it.state, "pill " + (it.state === "uploaded" ? "ok" : it.state === "needs_manual_review" ? "bad" : ""));
+    const c = S().el("div", "", "sheet");
+    const head = S().el("div", "", "item");
+    const nameBox = S().el("div", "", "grow");
+    nameBox.appendChild(S().el("div", it.title || "Untitled video", "title"));
+    nameBox.appendChild(S().el("div", it.name || it.video_id, "sub"));
+    head.appendChild(nameBox);
+    const pill = S().el("span", STATES[it.state] || it.state, "chip " + (it.state === "uploaded" ? "ok" : it.state === "needs_manual_review" ? "bad" : ""));
     head.appendChild(pill);
     c.appendChild(head);
-    if (it.error) c.appendChild(S().el("div", "Error: " + it.error, "muted"));
-    if (it.youtube_id) c.appendChild(S().el("div", "YouTube ID: " + it.youtube_id, "muted"));
-    if (it.thumbnail_pending) c.appendChild(S().el("div", "Thumbnail pending: " + (it.thumbnail_error || ""), "pill warn"));
+    if (it.error) c.appendChild(S().el("div", "Error: " + it.error, "sub"));
+    if (it.youtube_id) c.appendChild(S().el("div", "YouTube ID: " + it.youtube_id, "sub"));
+    if (it.thumbnail_pending) c.appendChild(S().el("div", "Thumbnail pending: " + (it.thumbnail_error || ""), "chip warn"));
 
     const editable = !it.state || EDITABLE.has(it.state);
     const title = Object.assign(document.createElement("input"), { value: it.title || "", maxLength: TITLE_MAX, disabled: !editable });
@@ -93,15 +96,28 @@
     const tags = Object.assign(document.createElement("input"), { value: (it.tags || []).join(", "), disabled: !editable });
     const when = Object.assign(document.createElement("input"), { type: "datetime-local", value: toLocalInput(it.publish_at), disabled: !editable });
     const thumbInput = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
+    const gem = S().el("button", "Suggest title and description with Gemini", "wide");
+    gem.disabled = !editable;
+    gem.onclick = () => guard(async () => {
+      gem.textContent = "Asking Gemini…";
+      try {
+        const txt = await S().gemini("title_description", `Video: ${it.name}\nCurrent title: ${title.value}\nCurrent description: ${desc.value}`);
+        const m = txt.match(/TITLE:\s*(.+)/i), d = txt.match(/DESCRIPTION:\s*([\s\S]+)/i);
+        if (m) title.value = m[1].trim().slice(0, TITLE_MAX);
+        if (d) desc.value = d[1].trim();
+        S().msg("Filled in. Review and press Save.");
+      } finally { gem.textContent = "Suggest title and description with Gemini"; }
+    });
+    c.appendChild(gem);
     c.appendChild(field("Title", title));
     c.appendChild(field("Description", desc));
     c.appendChild(field("Tags (comma separated)", tags));
     c.appendChild(field("Publish at (your time)", when));
     c.appendChild(field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput));
 
-    const row = S().el("div", "", "row");
+    const row = S().el("div", "", "actions");
     row.style.marginTop = "10px";
-    const save = S().el("button", "Save", "ghost");
+    const save = S().el("button", "Save", "quiet");
     save.disabled = !editable;
     save.onclick = () => guard(async () => {
       const next = Object.assign({}, it, {
@@ -112,23 +128,23 @@
       await put(next, "edited");
       S().msg("Saved");
     });
-    const readyBtn = S().el("button", "Mark ready", "ghost");
+    const readyBtn = S().el("button", "Mark ready", "quiet");
     readyBtn.disabled = it.state !== "draft";
     readyBtn.onclick = () => guard(async () => {
       const probs = problemsToReady(it);
       if (probs.length) return S().msg(probs.join("; "));
       await put(Object.assign({}, it, { state: "ready" }), "ready");
     });
-    const pubBtn = S().el("button", "Publish", "btn");
+    const pubBtn = S().el("button", "Publish", "primary");
     pubBtn.disabled = it.state !== "ready";
     pubBtn.onclick = () => guard(() => publish(it));
-    const cancelBtn = S().el("button", "Cancel publish", "ghost");
+    const cancelBtn = S().el("button", "Cancel publish", "quiet");
     cancelBtn.disabled = it.state !== "publish_requested";
     cancelBtn.onclick = () => guard(async () => put(Object.assign({}, it, { state: "ready" }), "publish cancelled"));
-    const retryBtn = S().el("button", "Retry thumbnail", "ghost");
+    const retryBtn = S().el("button", "Retry thumbnail", "quiet");
     retryBtn.hidden = !(it.youtube_id && it.thumbnail_pending);
     retryBtn.onclick = () => guard(() => retryThumb(it));
-    const prevBtn = S().el("button", "Preview & feedback", "ghost");
+    const prevBtn = S().el("button", "Preview & feedback", "quiet");
     prevBtn.onclick = () => guard(() => S().openPlayer(it));
     [prevBtn, save, readyBtn, pubBtn, cancelBtn, retryBtn].forEach((b) => row.appendChild(b));
     c.appendChild(row);

@@ -333,6 +333,29 @@ def cmd_content_notify(ctx: Ctx, a) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- run status + owner rules
+def cmd_content_heartbeat(ctx: Ctx, a) -> int:
+    """Each scheduled run records that it ran; the app warns when runs stop (e.g. usage used up)."""
+    dr = _drive(ctx)
+    status = {"last_run_at": datetime.now().astimezone().isoformat(timespec="seconds"), "outcome": a.outcome,
+              "note": (a.note or "")[:160]}
+    _write(ctx, f"claude_status.json {a.outcome}", lambda: dr.write_json("claude_status.json", status))
+    out({"ok": True, **status})
+    return 0
+
+
+def cmd_content_owner_rules(ctx: Ctx, a) -> int:
+    """Print the owner's rules written in the app (Drive owner_rules.md). They add to rules.md; CLAUDE.md hard rules win."""
+    dr = _drive(ctx)
+    f = dr.find("owner_rules.md")
+    text = ""
+    if f:
+        data = dr.svc.files().get_media(fileId=f["id"]).execute()
+        text = data.decode("utf-8", "replace") if isinstance(data, bytes) else str(data)
+    out({"ok": True, "owner_rules": text[:20000], "note": "Follow these unless they conflict with CLAUDE.md hard rules"})
+    return 0
+
+
 def register(sub) -> None:
     p = sub.add_parser("content-status"); p.add_argument("--date")
     p = sub.add_parser("content-style"); p.add_argument("--date")
@@ -348,4 +371,7 @@ def register(sub) -> None:
     sub.add_parser("content-learn")
     p = sub.add_parser("content-suggestions-save"); p.add_argument("--file", required=True)
     p = sub.add_parser("content-request-claim"); p.add_argument("--id", required=True)
+    p = sub.add_parser("content-heartbeat"); p.add_argument("--outcome", required=True, choices=("ok", "stopped", "failed", "limit"))
+    p.add_argument("--note")
+    sub.add_parser("content-owner-rules")
     p = sub.add_parser("content-notify"); p.add_argument("--text", required=True)
