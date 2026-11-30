@@ -13,12 +13,14 @@ Resuming? The SessionStart hook prints the durable checkpoint; trust it over mem
   authorisation in chat. Never enable paid APIs or infrastructure.
 - Public repo: never print, log, email or commit secrets, `.env`, OAuth files, keys, tokens or personal
   emails (commit as `delitecoder@users.noreply.github.com`). Never ask for credentials in chat.
-- Never force-push, rewrite history, or delete Drive / Sheets / YouTube data.
+- Never force-push, rewrite history, or delete Drive / Sheets / YouTube data, except an archived video
+  deleted after 30 days when the owner has set "Delete archived videos" to Automatic (rules.md §11.10).
 - Never edit or deploy the deployed Apps Script. Changes go in `apps_script/` with a `SCRIPT_VERSION` bump
   and a CHANGELOG entry; the owner is emailed and deploys it.
 - Existing Drive videos are never edited, converted or re-encoded.
-- Per day: one Short (10:07 IST, `discover`) and one long video (03:47 IST, `discover --format long`),
-  each also in Tamil: at most 2 Shorts + 2 long videos. Stop when `discover` says `"action": "none"`.
+- Per day: one English Short and one English long video. No Tamil versions. Topics come only from the
+  owner's Drive `Content` sheet (rules.md §11); automatic discovery is off. Stop when no content row
+  exists for the day.
 - No AI video-generation models for daily videos; every video must be original (`studio plan` /
   `studio novelty` block reuse of a hook, script, scene sequence or animation code).
 - Deterministic work is Python (`python -m studio …`); subagents only for research, writing and review.
