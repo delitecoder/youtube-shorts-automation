@@ -3,8 +3,8 @@
 // (Google Cloud → Credentials → OAuth client ID → Web application, origin = your Vercel URL).
 window.STUDIO_CONFIG = {
   CLIENT_ID: "PASTE_OAUTH_WEB_CLIENT_ID.apps.googleusercontent.com",
-  ROOT_FOLDER_ID: "PASTE_DRIVE_ROOT_FOLDER_ID",     // YouTubeAutomation/ folder
-  CONTENT_SHEET_ID: "PASTE_CONTENT_SHEET_ID",        // Google Sheet named "Content"
+  ROOT_FOLDER_ID: "1DrkaYk2eLFrR87ERSIWMVzlVlwct-m2V",     // YouTubeAutomation/ folder
+  CONTENT_SHEET_ID: "1hLOmbC7kJy_KcoETe2CfHtkhDQ36t_hZVIiUpel2usQ",        // Google Sheet, tab "Content"
   SCOPES: [
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/spreadsheets",
