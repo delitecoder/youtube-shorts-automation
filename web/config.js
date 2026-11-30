@@ -1,0 +1,14 @@
+// Public configuration only. No secrets here: OAuth client IDs are public by design.
+// Fill these in after creating the Drive folder, the Content sheet and the OAuth "Web" client
+// (Google Cloud → Credentials → OAuth client ID → Web application, origin = your Vercel URL).
+window.STUDIO_CONFIG = {
+  CLIENT_ID: "PASTE_OAUTH_WEB_CLIENT_ID.apps.googleusercontent.com",
+  ROOT_FOLDER_ID: "PASTE_DRIVE_ROOT_FOLDER_ID",     // YouTubeAutomation/ folder
+  CONTENT_SHEET_ID: "PASTE_CONTENT_SHEET_ID",        // Google Sheet named "Content"
+  SCOPES: [
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+  ].join(" "),
+};
