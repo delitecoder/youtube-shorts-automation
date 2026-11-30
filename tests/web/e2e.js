@@ -75,7 +75,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   if (process.env.DARK) await page.emulateMedia({ colorScheme: "dark" });
   await ctx.route("**/api/gemini", (r) => { const b = JSON.parse(r.request().postData()); calls.gemini = b;
     return json(r, { text: b.task === "title_description" ? "TITLE: Caching in 60 seconds\nDESCRIPTION: Why apps feel instant." : "1. Why UPI says pending\n2. How OTPs arrive" }); });
-  const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }); } };
+  const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: !!process.env.FULL }); } };
   const toast = async () => (await page.textContent("#toast")) || "";
 
   await page.goto(BASE);
