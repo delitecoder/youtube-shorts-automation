@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — Stickman Video Director removed
+- Removed the stickman figure, the story world (cast, locations, camera), the paper look and the
+  `paper-story` style. Thumbnails are now plain title cards.
+- Removed the import of SFX and music from the Stickman Video Director repo (`studio import-audio`,
+  `studio/audio/library.py`). Sound falls back to Drive `References/SFX` and `References/Music` (synced by
+  `sync-library`) or the procedural sound.
+- Storyboard visual types are now: title, bullets, code, diagram, stat, comparison, timeline, question,
+  image, custom, three.
+- Requirements: `psutil` declared (imported by the resource probe).
+
 ## 2026-11-29 — voice, viewer connection, visual novelty
 - Voice: ElevenLabs (Indian-English narrator) → Google en-IN Chirp 3 HD → Edge → Kokoro, whole-video fallback.
 - Scripts talk to the viewer (you/your), no read-aloud speaker tags; Shorts fully animated with per-scene SFX.

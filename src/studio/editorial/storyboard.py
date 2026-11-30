@@ -32,9 +32,8 @@ VISUAL_TYPES = {
     "question": {"question"},
     "image": {"asset"},          # file name of an image fetched with `studio fetch-asset`
     "custom": {"code"},          # scene-coder (camera man) HTML+GSAP in scenes/<code>.html/.js
-    "stickman": {"actions"},     # code-drawn acting stick figure (production/stickman.py)
     "three": {"template"},
-    "story": {"location"},       # stickman world scene: cast + location + camera (production/world.py)       # three.js 3D: servers | globe | stack | bars (renderer/hyperframes/three_scenes.js)
+    # three.js 3D: servers | globe | stack | bars (renderer/hyperframes/three_scenes.js)
 }
 OUTRO_TYPE = "subscribe"         # added automatically by with_outro(); not written by the storywriter
 TRANSITIONS = {"fade", "slide", "cut"}
@@ -298,7 +297,7 @@ def validate_long(sb: dict, require_sources: bool = True) -> tuple[list[str], li
         d = _scene_secs(s.get("narration", ""), sb.get("language", "en"))
         if d > 20:
             w.append(f"scene {i}: ~{d:.0f}s on one visual; split it (attention drops after ~12 s)")
-        if i > 1 and v.get("type") != "story" and v.get("type") == scenes[i - 2].get("visual", {}).get("type"):
+        if i > 1 and v.get("type") == scenes[i - 2].get("visual", {}).get("type"):
             run += 1
             if run == 3:
                 w.append(f"scene {i}: third '{v.get('type')}' in a row; vary the visual (pattern interrupt)")
@@ -316,7 +315,7 @@ def validate_long(sb: dict, require_sources: bool = True) -> tuple[list[str], li
         w.append(f"estimated {est['est_seconds']}s outside the ~3–4 min target (owner: shorter, never boring)")
     _char_check(sb, e, "long")
     e += slop_check(sb)
-    custom = sum(1 for s in scenes if s.get("visual", {}).get("type") in ("custom", "story", "three"))
+    custom = sum(1 for s in scenes if s.get("visual", {}).get("type") in ("custom", "three"))
     if custom < 4:
         w.append(f"only {custom} custom (camera-man) scenes; key diagrams should be custom (aim 6–12)")
     if not sb["closing_question"].strip().endswith("?"):

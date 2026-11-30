@@ -53,8 +53,6 @@ belong to a different Python than `python` in fresh containers). Work files go i
    (Noto Sans Tamil for Tamil videos) and `python -m studio sync-library`
    (SFX/music libraries; procedural sound is used when empty; also caches the DeliteCoder logo
    badge from Drive `References/Images/brand_logo.png`, shown in every video).
-   `python -m studio import-audio` (licensed SFX + music from Stickman Video Director's library,
-   CC0/CC BY; cached in the container).
    `python -m studio analyze-reference` (only NEW reference videos from Drive References/Style are
    analysed; if `new` > 0, look at each `contact_sheet` and record 1–3 concrete learnings with
    `python -m studio style-note --add "…"`; discover shows all notes as `insights.style_notes`).
@@ -119,8 +117,8 @@ belong to a different Python than `python` in fresh containers). Work files go i
    (owner 2026-11-29), each with 2–6 timed audio_events; long videos: the key scenes. For each, write a short
    shot brief (second-by-second visuals, layout, motion, colours, text, timing from the narration)
    (apply `insights.style_notes` and docs/STYLE_REFERENCE.md; vary layouts from yesterday's video;
-   When the plan's style uses `stickman` scenes, check they act the narration — fix poses,
-   faces and timing in storyboard.json yourself; use custom scenes for the evidence/diagrams)
+   Check that each scene's visual matches its narration — fix timing and text in storyboard.json yourself;
+   use custom scenes for the evidence/diagrams)
    and set those scenes' visual to `{"type": "custom", "code": "sceneN"}` (add `"full_frame": true`
    for big diagrams). Send each brief to the **scene-coder** (Sonnet) agent with the video id, the
    scene name and its id prefix `s<index0>-` (scene 1 → `s0-`). Style reference: docs/STYLE_REFERENCE.md.

@@ -5,17 +5,8 @@ from pathlib import Path
 from studio.core.config import RUNTIME_DIR
 from studio.orchestration.context import Ctx
 import json
-import sys
 
 from studio.cli.common import (fit_json, LIBRARY, _style_folder, _style_notes, _sync_brand, out)
-
-
-def cmd_import_audio(ctx: Ctx, a) -> int:
-    """Licensed SFX + music (CC0 / CC BY) from Stickman Video Director's audio library into
-    runtime/library (merged into the manifests; already-downloaded files are kept)."""
-    from studio.audio import library as audio_library
-    out({"ok": True, **audio_library.fetch(LIBRARY, log=lambda m: print(m, file=sys.stderr))})
-    return 0
 
 
 def cmd_sync_library(ctx: Ctx, a) -> int:
@@ -108,7 +99,6 @@ def cmd_style_note(ctx: Ctx, a) -> int:
 
 def register(sub) -> None:
     sub.add_parser("sync-library")
-    sub.add_parser("import-audio")
     p = sub.add_parser("analyze-reference"); p.add_argument("--dir"); p.add_argument("--limit", type=int, default=6)
     p.add_argument("--all", action="store_true", help="re-analyse references already analysed")
     p = sub.add_parser("style-note"); p.add_argument("--add")

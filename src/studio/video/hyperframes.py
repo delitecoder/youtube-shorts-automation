@@ -86,22 +86,9 @@ def _transition(sid: str, kind: str, t0: float, accent: str) -> list[str]:
     return []
 
 
-PAPER = {"name": "paper", "light": True, "accents": ["#e5484d", "#f5a524", "#3bb273", "#2f6fde"],
-         "bg": "#FDFDFC"}   # stickman look (warm paper, ink lines); never in the daily rotation
-
-
 def palette_for(storyboard: dict) -> dict:
-    """Explicit storyboard "palette" (index or name) wins; stickman videos use paper; else rotate
-    by the video's date."""
+    """Explicit storyboard "palette" (index or name) wins; else rotate by the video's date."""
     p = storyboard.get("palette")
-    stick = any(s.get("visual", {}).get("type") == "stickman" for s in storyboard.get("scenes", []))
-    if p == "paper":
-        return PAPER
-    if p is None and stick:                     # stickman days alternate paper / chalkboard looks
-        digits = "".join(ch for ch in storyboard.get("video_id", "") if ch.isdigit())
-        day = int(digits[:8]) if len(digits) >= 8 else 0
-        if day % 2 == 0:
-            return PAPER
     if isinstance(p, int):
         return PALETTES[p % len(PALETTES)]
     if isinstance(p, str):
@@ -357,11 +344,6 @@ THREE_CSS = """
 """
 
 
-def _world_css() -> str:
-    from studio.animation import world as wld
-    return wld.CSS
-
-
 def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path,
           series_label: str = "TECH IN 60s", logo: str | None = None) -> Path:
     """Write <workdir>/hf/index.html (+ gsap + assets) and return the project dir.
@@ -426,20 +408,13 @@ def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path
         accent = ACCENTS[i % 4]
         v = s["visual"]
         full_frame = False
-        if v.get("type") == "story":                  # animated stickman world (cast + location + camera)
-            from studio.animation import world as wld
-            vis_html, vis_js = wld.visual(i, v, t0, dur, long_, sum(storyboard.get("video_id", "x").encode()))
-            full_frame = True
-        elif v.get("type") == "three":                  # three.js 3D template (renderer/hyperframes/three_scenes.js)
+        if v.get("type") == "three":                  # three.js 3D template (renderer/hyperframes/three_scenes.js)
             spec = {k: v[k] for k in ("template", "nodes", "points", "layers", "bars", "unit", "prefix") if k in v}
             spec |= {"t0": round(t0, 3), "dur": round(dur, 3), "accents": ACCENTS}
             full_frame = bool(v.get("full_frame"))
             three_used = True
             vis_html = f"<div class=\"three-host\" id=\"s{i}-3d\" data-three='{e(json.dumps(spec))}'></div>"
             vis_js = [f'tl.from("#s{i}-3d",{{opacity:0,duration:0.3,ease:"power2.out"}},{t0 + 0.05:.3f});']
-        elif v.get("type") == "stickman":             # code-drawn acting stick figure
-            from studio.animation import stickman as stk
-            vis_html, vis_js = stk.visual(i, v, t0, dur, accent, long_, dark=not pal.get("light"))
         elif v.get("type") == "custom":               # camera-man code, checked before use
             from studio.animation.custom_scene import SceneRejected, load, wrap_js
             prefix = f"s{i}-"
@@ -485,11 +460,9 @@ def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path
             js.append(f'tl.to("#c{c_i}w{j}",{{{on},duration:0.06}},{w[1]:.3f});')
             js.append(f'tl.to("#c{c_i}w{j}",{{{off},duration:0.06}},{w[2]:.3f});')
 
-    from studio.animation import stickman as stk
     css = CSS.replace("background:radial-gradient(1200px 900px at 20% 10%,#1d2a5c 0%,transparent 60%),"
                       "radial-gradient(900px 900px at 90% 80%,#3a1747 0%,transparent 60%),linear-gradient(#0a0e20,#151030);",
-                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + stk.CSS \
-        + (stk.CSS_LONG if long_ else "") + (stk.PAPER_CSS if pal.get("light") else "") + THREE_CSS + _world_css()
+                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + THREE_CSS
     doc = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>'
            f'<div id="stage" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" '
            f'data-width="{w_px}" data-height="{h_px}" data-fps="{FPS}">{"".join(body)}</div>'

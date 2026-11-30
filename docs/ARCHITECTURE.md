@@ -9,7 +9,7 @@
 | youtube | read-only client, schedule/peak slots, approval gate (`approval/gate.py`, mirrored by `apps_script/approval_watcher.gs`), Cloud Run publisher, promotion |
 | research | research validation, licensed image search, local vision checks |
 | editorial | storyboard validation + slop check, editorial policy (topic gate, research contract, schema-2 scene contract), text extraction for localisation |
-| animation | style registry (`config/styles.yaml`), stickman world, custom scenes |
+| animation | style registry (`config/styles.yaml`), three.js templates, custom scenes |
 | audio | TTS chain, pronunciation, cue sheet, 4-stem mix, mastering, audio QC, ASR (faster-whisper) |
 | video | HyperFrames + Pillow renderers, render manifest/cache, video QC, thumbnails, brand, reference analysis |
 | subtitles | captions aligned to the measured speech |

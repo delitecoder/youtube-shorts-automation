@@ -102,33 +102,15 @@ vague, not relatable"):
   easy question.
 STORY: follow the planned story_structure as a real story (setting, tension, turn, payoff).
 - With hook_type `question`, scene 1 narration ends with "?"; other hook types open with that hook.
-- Problem: a cast member hits it (Arjun the developer, Priya the curious friend, Raju anna the shop
-  owner, Byte the little server robot). Solution: step by step, each step something a character does.
+- Problem: the viewer's everyday pain (a concrete example, a real app or a real number). Solution: step by step,
+  each step shown by a clear visual.
 - Simple words: a person who never studied computers understands every line. Give an everyday
   picture before any term ("a CDN is like a shop near your home that keeps copies"). Never baby talk.
 - End: one-line recap + ONE specific question answerable in a word (spoken, on screen, pinned comment).
-- Scenes are mostly {"type":"story", ...} (Shorts 70–90 %, long 50–60 %); 3D/diagram/stat scenes
-  only where a picture explains better, still in the same story.
-  {"type":"story","location":"office|street|server_room|home|shop|classroom|network","time":"day|night",
-   "camera":"wide|push|pan|close","sign":"≤ 5 words on the board/screen/banner",
-   "cast":[{"who":"arjun|priya|raju|byte","x":0.1–0.9,"walk_from":"left|right","face":"left|right",
-            "actions":[{"at":0,"pose":"…","face":"…"}],"say":"≤ 6 words","say_at":0.1–0.8,"prop":"phone|laptop|server|coin|chart|lightbulb|question"},
-           {"who":"byte","x":0.7,"mood":[{"at":0,"face":"neutral|happy|overloaded|sleep|surprised"}]}]}
-  Max 3 characters per scene. Keep the same location for consecutive beats of one moment; change
-  place when the story moves. Each scene: one clear action + one reaction.
+- Scenes: pick the visual that explains each beat (diagram, stat, 3D, custom scene, image, bullets, timeline).
+  Vary the types; never three of the same type in a row. Every scene: one clear point + one reaction.
 - Storyboard top-level: "music": "curious|upbeat|calm|tense|fun" (mood of the whole video) and
   "thumbnail_text": 3–5 big words that make people click (true to the video).
-STICKMAN STYLE (only when the plan's style is paper-story; other styles use their own visuals):
-- Shorts: tell the story with a stick-figure character in 50–70 % of scenes, and put the evidence
-  (a stat, diagram, real image or custom scene) in between. Long videos: stickman for the hook,
-  analogies, "what goes wrong" moments and the recap (~30–40 %), diagrams for the system itself.
-- Visual: {"type": "stickman", "text": "≤ 5 big words", "prop": "server|phone|laptop|lightbulb|coin|chart|question",
-  "side": "left|right", "walk_in": true|false, "actions": [{"at": 0.0, "pose": "…", "face": "…"}, …]}
-  poses: stand, wave, point, point_up, think, shrug, celebrate, shocked, explain, sad, type, facepalm,
-  run1/run2; faces: neutral, happy, surprised, worried, smirk, sad. "at" = fraction of the scene.
-- ACT the narration: 2–3 actions per scene, the reaction changes when the line turns ("…but then
-  it crashed" → shocked/facepalm). Never the same pose+face in two scenes in a row. The "text" is
-  the punchline, not a repeat of the caption. Alternate `side`; walk_in only for an entrance.
 3D SCENES (three.js, free, rendered on our server): use 1–2 per Short and 3–6 per long video
 for the moments a real 3D picture explains best:
 - {"type":"three","template":"servers","nodes":["Users","Load balancer","Server A","Server B","Server C"]}

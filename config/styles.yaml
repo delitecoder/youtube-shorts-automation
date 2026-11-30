@@ -63,15 +63,3 @@ styles:
     motion_principles: show the system running, then pause to annotate what just happened
     categories: [scientific computing, machine learning, artificial intelligence, hardware]
     audio_traits: {music_profile: documentary, sfx_density: moderate}
-  - id: paper-story
-    version: 1
-    palette: paper
-    transitions: [whip, iris, cut, blur]
-    title: grey_to_ink
-    captions: underline
-    typography: hand-drawn ink, speech bubbles
-    camera_language: story-world camera (wide, push, close) following the characters
-    techniques: [story_world]
-    motion_principles: characters act the narration; every action has a sound
-    categories: [tech stories, system design, programming, general education, motivation]
-    audio_traits: {music_profile: inspirational, sfx_density: moderate}

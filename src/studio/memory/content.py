@@ -59,9 +59,6 @@ def scene_signature(scene: dict) -> str:
     v = scene.get("visual", {}) or {}
     keys = ("type", "template", "location", "camera", "layout", "kind", "chart")
     sig = {k: v.get(k) for k in keys if v.get(k)}
-    if v.get("type") == "story":
-        sig["cast"] = sorted(c.get("id", "") for c in v.get("cast", []))
-        sig["actions"] = sorted({a.get("pose", "") for c in v.get("cast", []) for a in (c.get("actions") or [])})
     if v.get("type") == "custom":
         sig["code"] = v.get("code")
     return hashlib.sha1(json.dumps(sig, sort_keys=True).encode()).hexdigest()[:12]

@@ -199,42 +199,12 @@ class Library:
 
 
 # ------------------------------------------------------------------ cue planning + mix
-STORY_POSE_CUES = {"shocked": "impact", "facepalm": "fail", "sad": "fail", "celebrate": "success", "type": "typing"}
-AMBIENCE = {"server_room": "amb_machine", "street": "amb_city", "shop": "amb_city"}
-
-
-def _story_cues(v: dict, tm: dict) -> list[tuple[float, str]]:
-    """Sound on the actions the viewer SEES (rules.md: SFX on real actions + place ambience)."""
-    t0, dur = tm["start"], tm["end"] - tm["start"]
-    cues = []
-    if v.get("location") in AMBIENCE:
-        cues.append((t0, AMBIENCE[v["location"]]))
-    for c in v.get("cast", []):
-        if c.get("walk_from") in ("left", "right"):
-            cues += [(t0 + 0.1 + k * 0.32, "footstep") for k in range(4)]
-        if c.get("say"):
-            cues.append((t0 + max(0.0, min(0.9, float(c.get("say_at", 0.15)))) * dur, "pop"))
-        for a in (c.get("actions") or [])[1:]:
-            k = STORY_POSE_CUES.get(a.get("pose"))
-            if k:
-                cues.append((t0 + max(0.0, min(0.95, float(a.get("at", 0)))) * dur, k))
-        for m in c.get("mood") or []:
-            k = {"overloaded": "fail", "happy": "success", "surprised": "notify"}.get(m.get("face"))
-            if k and float(m.get("at", 0)) > 0:
-                cues.append((t0 + float(m["at"]) * dur, k))
-        if c.get("prop") == "phone":
-            cues.append((t0 + 0.4, "notify"))
-        elif c.get("prop") == "coin":
-            cues.append((t0 + 0.4, "money"))
-    return cues
 
 
 def plan_cues(scenes: list[dict], timings: list[dict]) -> list[tuple[float, str]]:
     cues = [(0.0, "impact")]
     for i, (s, tm) in enumerate(zip(scenes, timings)):
         kind = s.get("visual", {}).get("type")
-        if kind == "story":
-            cues += _story_cues(s["visual"], tm)
         if i > 0 and s.get("transition", "fade") != "cut":
             cues.append((max(0.0, tm["start"] - 0.2), "whoosh"))
         if kind == "stat":

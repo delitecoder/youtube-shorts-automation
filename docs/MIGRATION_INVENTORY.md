@@ -49,7 +49,7 @@ Cloud scheduled tasks (10:07 IST Short, 03:47 IST long) follow `CLAUDE.md` and `
 | `integrations/tts.py` | **redesign**: provider abstraction + pronunciation layer + cache | `studio/audio/tts/` |
 | `production/audio.py`, `sound.py`, `audio_library.py` | **redesign**: stems, stereo bus, event cue sheet, sectioned music, mastering, audio QC | `studio/audio/` |
 | `production/captions.py` | **replace**: word timings from ASR alignment when available, estimate as labelled fallback | `studio/subtitles/` |
-| `production/hyperframes.py`, `world.py`, `stickman.py`, `custom_scene.py`, `thumbnail.py`, `render.py`, `pillow` renderer, `renderer/hyperframes/` | **retain engine, redesign selection**: style registry + novelty instead of date modulo; per-scene cache; video QC (decode, black, frozen) | `studio/video/`, `studio/animation/` |
+| `production/hyperframes.py`, `custom_scene.py`, `thumbnail.py`, `render.py`, `pillow` renderer, `renderer/hyperframes/` | **retain engine, redesign selection**: style registry + novelty instead of date modulo; per-scene cache; video QC (decode, black, frozen) | `studio/video/`, `studio/animation/` |
 | `production/storyboard.py` | **redesign**: schema with narrative purpose, claim ref, audio events, licence per scene | `studio/editorial/storyboard.py` |
 | `production/vision.py`, `research/images.py` | **retain** | `studio/research/images/` |
 | `research/validate.py` | **retain + extend** (claim status, access dates) | `studio/research/` |

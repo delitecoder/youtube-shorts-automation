@@ -13,8 +13,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 MOTION_TRANSITIONS = {"swipe", "zoom", "slide", "push", "whip"}
-STORY_POSE_CUES = {"shocked": "impact", "facepalm": "fail", "sad": "fail", "celebrate": "success", "type": "typing"}
-AMBIENCE = {"server_room": "amb_machine", "street": "amb_city", "shop": "amb_city"}
 
 
 @dataclass
@@ -33,36 +31,6 @@ class Cue:
         return asdict(self)
 
 
-def _story(i: int, v: dict, t0: float, dur: float) -> list[Cue]:
-    out: list[Cue] = []
-    loc = v.get("location")
-    if loc in AMBIENCE:
-        out.append(Cue(i, t0, "place_ambience", AMBIENCE[loc], f"scene set in {loc}", -24.0, 0.0, 0.8, "ambience"))
-    for c in v.get("cast", []):
-        who = c.get("id", "character")
-        side = {"left": -0.4, "right": 0.4}.get(c.get("walk_from"), 0.0)
-        if c.get("walk_from") in ("left", "right"):
-            out += [Cue(i, t0 + 0.1 + k * 0.32, "footstep", "footstep", f"{who} walks in from {c['walk_from']}",
-                        -16.0, side * (1 - k / 4)) for k in range(4)]
-        if c.get("say"):
-            out.append(Cue(i, t0 + max(0.0, min(0.9, float(c.get("say_at", 0.15)))) * dur, "speech_bubble", "pop",
-                           f"{who}'s speech bubble appears", -14.0))
-        for a in (c.get("actions") or [])[1:]:
-            k = STORY_POSE_CUES.get(a.get("pose"))
-            if k:
-                out.append(Cue(i, t0 + max(0.0, min(0.95, float(a.get("at", 0)))) * dur, f"pose_{a['pose']}", k,
-                               f"{who} {a['pose']}", -12.0))
-        for m in c.get("mood") or []:
-            k = {"overloaded": "fail", "happy": "success", "surprised": "notify"}.get(m.get("face"))
-            if k and float(m.get("at", 0)) > 0:
-                out.append(Cue(i, t0 + float(m["at"]) * dur, f"mood_{m['face']}", k, f"{who} looks {m['face']}", -14.0))
-        if c.get("prop") == "phone":
-            out.append(Cue(i, t0 + 0.4, "phone_notification", "notify", f"{who}'s phone shows a message", -14.0))
-        elif c.get("prop") == "coin":
-            out.append(Cue(i, t0 + 0.4, "payment", "money", f"{who} pays", -14.0))
-    return out
-
-
 def plan(scenes: list[dict], timings: list[dict]) -> list[Cue]:
     cues: list[Cue] = []
     for i, (s, tm) in enumerate(zip(scenes, timings)):
@@ -76,8 +44,6 @@ def plan(scenes: list[dict], timings: list[dict]) -> list[Cue]:
             cues.append(Cue(i, t, e.get("event", "event"), e.get("sound", "pop"), e["reason"],
                             float(e.get("gain_db", -9.0)), float(e.get("pan", 0.0)), float(e.get("fade_s", 0.02)),
                             "ambience" if str(e.get("sound", "")).startswith("amb_") else "sfx"))
-        if kind == "story":
-            cues += _story(i, v, t0, dur)
         if i > 0 and s.get("transition") in MOTION_TRANSITIONS:
             cues.append(Cue(i, max(0.0, t0 - 0.2), "transition_motion", "whoosh",
                             f"{s['transition']} transition moves the frame", -13.0))

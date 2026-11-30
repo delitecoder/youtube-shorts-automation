@@ -13,8 +13,8 @@ from pathlib import Path
 from studio.core.config import ROOT
 
 CODE = ("src/studio/video/render.py", "src/studio/video/hyperframes.py", "src/studio/audio/stems.py",
-        "src/studio/audio/cues.py", "src/studio/audio/mix.py", "src/studio/animation/world.py",
-        "src/studio/animation/stickman.py", "renderer/hyperframes/package-lock.json",
+        "src/studio/audio/cues.py", "src/studio/audio/mix.py",
+        "renderer/hyperframes/package-lock.json",
         "renderer/hyperframes/three_scenes.js", "config/audio.yaml", "config/video.yaml", "config/pronunciation.yaml")
 
 

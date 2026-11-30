@@ -28,8 +28,7 @@ SCENES = [{"visual": {"type": "title"}, "transition": "cut"},
           {"visual": {"type": "stat"}, "transition": "fade"},
           {"visual": {"type": "diagram"}, "transition": "swipe",
            "audio_events": [{"at": 0.5, "event": "server_start", "sound": "impact", "reason": "server rack powers on"}]},
-          {"visual": {"type": "story", "location": "street",
-                      "cast": [{"id": "arjun", "walk_from": "left", "say": "hi"}]}, "transition": "fade"}]
+          {"visual": {"type": "three", "template": "bars"}, "transition": "fade"}]
 TIMINGS = [{"start": 0, "end": 2}, {"start": 2, "end": 4}, {"start": 4, "end": 6}, {"start": 6, "end": 8}]
 
 
@@ -41,7 +40,6 @@ def test_every_cue_has_a_reason_and_plain_fades_get_no_whoosh():
     assert len(whooshes) == 1 and whooshes[0].scene == 2               # only the swipe moves the frame
     assert not any(c.t == 0 and c.sound == "impact" for c in cs)        # no reasonless opening impact
     assert any(c.event == "server_start" for c in cs)
-    assert any(c.stem == "ambience" for c in cs) and any(c.event == "footstep" for c in cs)
     assert cuesmod.check(cs, 8.0) == []
 
 
