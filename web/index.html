@@ -55,6 +55,8 @@ section.page>*+*{margin-top:18px}
 .sheet.sky::before{width:120px;height:120px;right:-50px;top:-64px;background:var(--pink-500);opacity:.95}
 .sheet.sky::after{width:64px;height:64px;right:44px;top:-26px;border:3px solid var(--plum)}
 .sheet.sky>*{position:relative}
+.sheet.sky label,.sheet.sky .sub,.sheet.sky .field-note{color:var(--plum)}
+.sheet.sky input{background:rgba(255,255,255,.92)}
 .sheet.sky textarea{background:rgba(255,255,255,.92)}
 .sheet.sky .seg{background:rgba(255,255,255,.35);border-color:transparent}
 .sheet.sky .seg button{color:var(--plum)}
@@ -263,8 +265,44 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
       <div><label>Remove Drive copies 30 days after upload</label><div class="seg" data-setting="delete"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
       <div><label>Narration</label><div class="seg" data-setting="voice"><button data-v="record">My voice</button><button data-v="auto">Free automatic voice</button></div></div>
       <div><label>Refresh channel numbers every</label><div class="seg" data-setting="poll_minutes"><button data-v="1">1 min</button><button data-v="5">5 min</button><button data-v="15">15 min</button></div></div>
-      <button class="primary wide" id="sSave">Save settings</button>
     </div>
+
+    <div class="sheet">
+      <h2>Reminders</h2>
+      <p class="sub">An email and an in-app notice before each planned video.</p>
+      <div><label for="sSlot">Video time (India time)</label><input id="sSlot" type="time" data-setting-input="reminder_slot"></div>
+      <div><label for="sHours">Remind me this many hours before</label><input id="sHours" type="number" min="1" max="24" step="1" inputmode="numeric" data-setting-input="reminder_hours_before"></div>
+      <div><label for="sEmail">Send reminders to</label><input id="sEmail" type="email" autocomplete="email" placeholder="you@gmail.com" data-setting-input="owner_email"></div>
+    </div>
+
+    <div class="sheet">
+      <h2>When Claude works</h2>
+      <p class="sub">Claude checks for work every hour between 6 am and 10 pm. You can shorten that window. Outside it, Claude stops at once.</p>
+      <div><label for="sFrom">From (hour)</label><select id="sFrom" data-setting-input="run_from"></select></div>
+      <div><label for="sTo">Until (hour)</label><select id="sTo" data-setting-input="run_to"></select></div>
+      <div><label>Days</label><div class="seg" data-setting="run_weekdays_only"><button data-v="false">Every day</button><button data-v="true">Weekdays only</button></div></div>
+    </div>
+
+    <div class="sheet">
+      <h2>Video defaults</h2>
+      <div><label>Format for new requests</label><div class="seg" data-setting="default_format"><button data-v="short">Short</button><button data-v="long">Long video</button></div></div>
+      <div><label for="sPubTime">Usual publish time</label><input id="sPubTime" type="time" data-setting-input="publish_time"></div>
+      <div><label for="sCategory">YouTube category</label>
+        <select id="sCategory" data-setting-input="category_id"><option value="28">Science and technology</option><option value="27">Education</option><option value="22">People and blogs</option><option value="24">Entertainment</option><option value="26">How-to and style</option></select></div>
+      <div><label for="sTags">Tags added to every video (comma separated)</label><input id="sTags" data-setting-input="default_tags" placeholder="tech explained, system design"></div>
+      <div><label for="sFooter">Text added to the end of every description</label><textarea id="sFooter" data-setting-input="description_footer" placeholder="Subscribe for a new explainer every week."></textarea></div>
+    </div>
+
+    <button class="primary wide" id="sSave">Save settings</button>
+
+    <div class="sheet sky">
+      <h2>Gemini key</h2>
+      <p class="sub" id="gemStatus">Checking…</p>
+      <div><label for="gemKey">Paste your Gemini API key</label><input id="gemKey" type="password" autocomplete="off" placeholder="Paste a new key to replace the saved one"></div>
+      <button class="wide" id="gemSave">Save key</button>
+      <p class="field-note">The key is saved in your private Drive folder and used only when you ask Gemini. It is never shown again.</p>
+    </div>
+
     <div class="sheet lilac">
       <h2>Your rules for Claude</h2>
       <p class="sub">Claude reads these at every run, on top of the studio rules. Safety rules always apply.</p>

@@ -7,8 +7,8 @@ picks it up. Most runs find nothing to do and stop within a minute.
 ```
 Owner content run (fresh cloud session). Read rules.md and CLAUDE.md first; follow section 11.
 1. cd youtube-shorts-automation (clone if missing), git pull --ff-only, python -m pip install -q -r requirements.txt.
-2. PYTHONPATH=src python -m studio content-status and content-requests.
-   If "next" is "done for today", "no content row today" or "waiting for owner resources", and there is no
+2. PYTHONPATH=src python -m studio content-status. If its "in_window" is false (outside the owner's Claude window set in the dashboard), STOP at once.
+   Then content-requests. If "next" is "done for today", "no content row today" or "waiting for owner resources", and there is no
    pending request, and topic suggestions were saved today: STOP now with one line. Do nothing else.
 3. On-demand request: content-request-claim --id <file> (gives it a date and a Content row), then steps 4-5
    for that date and format; finish with content-request-update --status done (or failed + note).

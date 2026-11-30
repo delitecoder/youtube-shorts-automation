@@ -282,21 +282,22 @@
   async function loadClaudeStatus() {
     const s = (await readJsonByName("claude_status.json", null)).data;
     const b = $("claudeStatus"), t = $("claudeStatusText");
-    const hourIST = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
-    const active = hourIST >= 6 && hourIST <= 22;
+    const ist = new Date(Date.now() + 5.5 * 3600e3), hourIST = ist.getUTCHours(), dow = ist.getUTCDay();
+    const active = hourIST >= (settings.run_from || 6) && hourIST < (settings.run_to || 22) && !(settings.run_weekdays_only && (dow === 0 || dow === 6));
+    const when = `${settings.run_from || 6}:00 to ${settings.run_to || 22}:00${settings.run_weekdays_only ? " on weekdays" : ""}`;
     if (!s || !s.last_run_at) { b.className = "banner warn"; t.textContent = "Claude has not checked in yet. The first scheduled check runs within the hour."; b.hidden = false; return; }
     const mins = Math.round((Date.now() - new Date(s.last_run_at)) / 60e3);
     const ago = mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
     if (s.outcome === "limit") { b.className = "banner warn"; t.textContent = `Claude is out of usage${s.note ? ": " + s.note : ""}. Requests wait until it resets.`; }
     else if (active && mins > 130) { b.className = "banner warn"; t.textContent = `Claude has not run since ${fmtT(s.last_run_at)}. Its usage may be used up; requests wait until it resets.`; }
-    else { b.className = "banner ok"; t.textContent = `Claude checked ${ago}${s.note ? ": " + s.note : ""}. It checks every hour from 6 am to 10 pm.`; }
+    else { b.className = "banner ok"; t.textContent = `Claude checked ${ago}${s.note ? ": " + s.note : ""}. It works ${when} India time.`; }
     b.hidden = false;
   }
 
   // ---------- Gemini (through /api/gemini; the key stays on Vercel)
   async function gemini(task, input) {
     const r = await fetch("api/gemini", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ task, input: String(input || "").slice(0, 4000) }) });
+      body: JSON.stringify({ task, input: String(input || "").slice(0, 4000), root: C.ROOT_FOLDER_ID }) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw new Error(j.error || `Gemini is unavailable (${r.status})`);
     return j.text || "";
@@ -548,7 +549,16 @@
   }
 
   // ---------- SETTINGS
-  const DEFAULTS = { replies: "default", delete: "default", voice: "record", poll_minutes: 5 };
+  const DEFAULTS = { replies: "default", delete: "default", voice: "record", poll_minutes: 5,
+    reminder_slot: "10:00", reminder_hours_before: 5, owner_email: "", run_from: 6, run_to: 22, run_weekdays_only: false,
+    default_format: "short", publish_time: "19:30", category_id: "28", default_tags: "", description_footer: "" };
+  const NUMERIC = new Set(["poll_minutes", "reminder_hours_before", "run_from", "run_to"]);
+  function fillHours() {
+    ["sFrom", "sTo"].forEach((id) => {
+      const sel = $(id); if (sel.options.length) return;
+      for (let h = 6; h <= 22; h++) { const o = el("option", `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`); o.value = String(h); sel.appendChild(o); }
+    });
+  }
   async function loadSettings() {
     const s = await readJsonByName("settings.json", {});
     settings = Object.assign({}, DEFAULTS, s.data || {});
@@ -558,13 +568,37 @@
       box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(String(settings[key]) === b.dataset.v)));
       wireSeg(box);
     });
+    fillHours();
+    document.querySelectorAll("[data-setting-input]").forEach((inp) => { inp.value = settings[inp.dataset.settingInput] == null ? "" : String(settings[inp.dataset.settingInput]); });
+    await loadGeminiStatus();
+  }
+  async function loadGeminiStatus() {
+    const has = (await findInFolder("gemini_key.json", C.ROOT_FOLDER_ID)).length > 0;
+    $("gemStatus").textContent = has ? "A key is saved. Ask Gemini is ready to use." : "No key saved yet. Paste one below to turn Gemini on.";
+  }
+  async function saveGeminiKey() {
+    const key = $("gemKey").value.trim();
+    if (key.length < 20) return msg("That doesn't look like a Gemini key. Paste the whole key.");
+    await writeJsonByName("gemini_key.json", { key });
+    $("gemKey").value = ""; await loadGeminiStatus(); msg("Gemini key saved");
   }
   async function saveSettings() {
     const next = {};
     document.querySelectorAll("[data-setting]").forEach((box) => {
       const b = box.querySelector('[aria-pressed="true"]'); const k = box.dataset.setting;
-      next[k] = k === "poll_minutes" ? Number(b ? b.dataset.v : 5) : (b ? b.dataset.v : DEFAULTS[k]);
+      const v = b ? b.dataset.v : String(DEFAULTS[k]);
+      next[k] = NUMERIC.has(k) ? Number(v) : k === "run_weekdays_only" ? v === "true" : v;
     });
+    document.querySelectorAll("[data-setting-input]").forEach((inp) => {
+      const k = inp.dataset.settingInput; const v = inp.value.trim();
+      next[k] = NUMERIC.has(k) ? Number(v) : v;
+    });
+    const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (!hhmm.test(next.reminder_slot)) return msg("Choose the video time for reminders.");
+    if (!hhmm.test(next.publish_time)) return msg("Choose your usual publish time.");
+    if (!(next.reminder_hours_before >= 1 && next.reminder_hours_before <= 24)) return msg("Reminder hours must be from 1 to 24.");
+    if (next.owner_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.owner_email)) return msg("That email address doesn't look right.");
+    if (!(next.run_from < next.run_to)) return msg("Claude's start hour must be earlier than its end hour.");
     settings = next; await writeJsonByName("settings.json", settings); msg("Settings saved"); schedulePoll();
   }
 
@@ -616,6 +650,7 @@
   $("fSave").onclick = guard(saveFeedback);
   $("refreshLive").onclick = guard(loadLive);
   $("sSave").onclick = guard(saveSettings);
+  $("gemSave").onclick = guard(saveGeminiKey);
   document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   initAuth();

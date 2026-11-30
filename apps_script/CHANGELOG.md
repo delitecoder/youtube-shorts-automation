@@ -2,6 +2,11 @@
 
 The owner updates the script; Claude never pushes it. Newest first. Each entry = one SCRIPT_VERSION.
 
+## 2026.11.30-2
+- **Reminders follow the dashboard:** slot time, hours before and the owner email are read from Drive
+  `settings.json` (reminder_slot, reminder_hours_before, owner_email). Script properties and the old
+  constants are only fallbacks. Approval logic unchanged.
+
 ## 2026.11.30-1
 - **Content reminders (reminders.gs):** Gmail reminder 5 h before each slot in the Drive `Content` sheet, and a
   Drive `notifications.json` entry the dashboard shows. Runs every 10 minutes; each date is sent once.

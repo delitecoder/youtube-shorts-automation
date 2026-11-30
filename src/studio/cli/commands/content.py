@@ -73,11 +73,17 @@ def cmd_content_status(ctx: Ctx, a) -> int:
     req = dr.folder("requests", create=False)
     pending = [f["name"] for f in (dr.list_files(req) if req else [])
                if dr.read_json_id(f["id"], {}).get("status") == "pending"]
+    cfg_settings = st.load(dr.read_json("settings.json", {}))
+    from studio.content.queue import IST
+    in_window = st.in_run_window(cfg_settings, datetime.now(IST))
+    nxt = _next_step(row, briefs, images, audio, made, pending)
+    if not in_window:
+        nxt = (f"outside the owner's Claude window ({cfg_settings['run_from']}:00 to {cfg_settings['run_to']}:00 IST"
+               f"{', weekdays only' if cfg_settings['run_weekdays_only'] else ''}): stop now")
     out({"ok": True, "date": d, "row": row and {"title": row.title, "content": row.content},
          "sheet_problems": problems, "resources": {"images": images, "audio": audio, "briefs": briefs},
-         "videos": made, "pending_requests": pending,
-         "settings": st.load(dr.read_json("settings.json", {})),
-         "next": _next_step(row, briefs, images, audio, made, pending)})
+         "videos": made, "pending_requests": pending, "in_window": in_window,
+         "settings": cfg_settings, "next": nxt})
     return 0
 
 
@@ -245,8 +251,9 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         seo = brief.get("seo", {})
         q.setdefault("items", {})[f["id"]] = {
             "video_id": f["id"], "name": f["name"], "title": title[:100],
-            "description": seo.get("description", ""),
-            "tags": list(seo.get("tags", [])) + [t.lstrip("#") for t in seo.get("hashtags", [])],
+            "description": (seo.get("description", "") + ("\n\n" + settings["description_footer"] if settings["description_footer"].strip() else "")),
+            "tags": _merge_tags(list(seo.get("tags", [])) + [t.lstrip("#") for t in seo.get("hashtags", [])], settings["default_tags"]),
+            "category_id": settings["category_id"],
             "thumbnail_id": "", "publish_at": "", "state": "draft",
             "history": [f"{datetime.now().isoformat(timespec='seconds')} rendered"],
         }
@@ -258,6 +265,19 @@ def cmd_content_build(ctx: Ctx, a) -> int:
     out({"ok": True, "video": mp4.name, "duration_s": round(dur, 1), "size": size, "drive_id": vid,
          "voice": "recorded (cleaned)" if audio else "automatic (Kokoro)", "dry_run": ctx.s.dry_run})
     return 0
+
+
+def _merge_tags(tags: list[str], default_tags: str) -> list[str]:
+    """Video tags then the owner's default tags, no duplicates (case-insensitive), within YouTube's 500 characters."""
+    seen, out_tags, used = set(), [], 0
+    for t in tags + [x.strip() for x in default_tags.split(",") if x.strip()]:
+        key = t.lower()
+        if key in seen or not t.strip():
+            continue
+        if used + len(t) + 1 > 500:
+            break
+        seen.add(key); out_tags.append(t); used += len(t) + 1
+    return out_tags
 
 
 def _auto_voice(ctx: Ctx, brief: dict, work: Path) -> Path | None:

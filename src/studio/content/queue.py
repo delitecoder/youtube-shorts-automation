@@ -43,12 +43,12 @@ def parse_rows(values: list[list[str]]) -> tuple[list[Row], list[str]]:
     return rows, problems
 
 
-def slot_at(d: date) -> datetime:
-    return datetime.combine(d, SLOT_TIME, tzinfo=IST)
+def slot_at(d: date, slot: time | None = None) -> datetime:
+    return datetime.combine(d, slot or SLOT_TIME, tzinfo=IST)
 
 
-def reminder_at(d: date) -> datetime:
-    return slot_at(d) - REMIND_BEFORE
+def reminder_at(d: date, slot: time | None = None, before: timedelta | None = None) -> datetime:
+    return slot_at(d, slot) - (before or REMIND_BEFORE)
 
 
 def due_reminders(rows: list[Row], now: datetime) -> list[Row]:

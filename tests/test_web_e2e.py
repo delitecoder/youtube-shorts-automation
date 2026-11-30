@@ -31,3 +31,10 @@ def test_dashboard_flows_end_to_end():
         assert r.returncode == 0 and not report.get("failed"), report
     finally:
         srv.terminate()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_gemini_function_reads_key_from_owner_drive_and_never_leaks_it():
+    r = subprocess.run(["node", str(ROOT / "tests" / "web" / "gemini.test.js")], capture_output=True, text=True, timeout=60)
+    report = json.loads(r.stdout or "{}")
+    assert r.returncode == 0 and not report.get("failed"), report or r.stderr

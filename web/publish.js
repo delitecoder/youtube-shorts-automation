@@ -94,7 +94,7 @@
     const title = Object.assign(document.createElement("input"), { value: it.title || "", maxLength: TITLE_MAX, disabled: !editable });
     const desc = Object.assign(document.createElement("textarea"), { value: it.description || "", disabled: !editable });
     const tags = Object.assign(document.createElement("input"), { value: (it.tags || []).join(", "), disabled: !editable });
-    const when = Object.assign(document.createElement("input"), { type: "datetime-local", value: toLocalInput(it.publish_at), disabled: !editable });
+    const when = Object.assign(document.createElement("input"), { type: "datetime-local", value: toLocalInput(it.publish_at || defaultWhen()), disabled: !editable });
     const thumbInput = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
     const gem = S().el("button", "Suggest with Gemini", "wide");
     gem.disabled = !editable;
@@ -212,7 +212,7 @@
     if (!blobRes.ok) throw new Error("could not read the video from Drive");
     const blob = await blobRes.blob();
     const meta = {
-      snippet: { title: it.title, description: it.description || "", tags: it.tags || [], categoryId: "28" },
+      snippet: { title: it.title, description: it.description || "", tags: it.tags || [], categoryId: String(it.category_id || (S().settings() || {}).category_id || "28") },
       status: { privacyStatus: "private", publishAt: new Date(it.publish_at).toISOString(), selfDeclaredMadeForKids: false },
     };
     const init = await fetch(UPLOAD_URL, { method: "POST", headers: {
@@ -241,6 +241,15 @@
     const thumbs = await S().ensureFolder("thumbnails", S().folders().root);
     const f = await S().uploadNew(`thumb-${videoId}-${Date.now()}-${file.name}`, thumbs, file.type || "image/png", file);
     return f.id;
+  }
+
+  // The owner's usual publish time (India time), on the next day it has not passed yet.
+  function defaultWhen() {
+    const hhmm = ((S().settings() || {}).publish_time || "19:30").split(":");
+    const ist = new Date(Date.now() + 5.5 * 3600e3);
+    let d = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), Number(hhmm[0]), Number(hhmm[1]));
+    if (d - 5.5 * 3600e3 <= Date.now()) d += 864e5;
+    return new Date(d - 5.5 * 3600e3).toISOString();
   }
 
   function toLocalInput(iso) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30 (later) — configure from the dashboard
+- Settings now holds: reminder time, hours before and email; Claude's working window (narrow only, inside 6 am to 10 pm IST,
+  optional weekdays only); video defaults (format, usual publish time, YouTube category, default tags, description footer);
+  and the Gemini key. All saved to Drive `settings.json` (the key to `gemini_key.json`, never shown again).
+- `reminders.gs` (2026.11.30-2) reads the slot, hours and email from `settings.json`.
+- `content-status` reports `in_window`; runs outside the owner's window stop at once. `content-build` applies the default
+  tags, description footer and category. The Gemini function reads the key from the owner's own Drive with the caller's token.
+
 ## 2026-11-30 — owner content flow, publish queue, app-click approval
 - Content sheet queue with 5-hour reminders, daily style rule (never repeats), feedback to learnings, 30-day archive.
 - Voice cleanup: dead air removed, loudness -16 LUFS. Resource-to-video assembly with ffmpeg.

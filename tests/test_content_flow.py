@@ -49,7 +49,7 @@ def test_next_row_is_earliest_upcoming():
 # ---------- Settings (Default / Automatic switches)
 def test_settings_defaults_and_validation():
     s = settings.load(None)
-    assert s == {"replies": "default", "delete": "default", "voice": "record", "poll_minutes": 5}
+    assert {k: s[k] for k in ("replies", "delete", "voice", "poll_minutes")} == {"replies": "default", "delete": "default", "voice": "record", "poll_minutes": 5}
     assert settings.load({"replies": "automatic", "unknown": 1})["replies"] == "automatic"
     with pytest.raises(ValueError):
         settings.load({"replies": "sometimes"})
@@ -294,3 +294,36 @@ def test_studio_drive_refuses_files_outside_the_root():
     d.check_inside("inside")
     with pytest.raises(OutsideStudio):
         d.check_inside("outside")
+
+
+# ---------- configurable settings: reminder, Claude window, video defaults
+def test_new_settings_defaults_and_validation():
+    s = settings.load(None)
+    assert s["reminder_slot"] == "10:00" and s["reminder_hours_before"] == 5 and s["run_from"] == 6 and s["run_to"] == 22
+    assert settings.load({"reminder_slot": "07:45", "reminder_hours_before": 3, "owner_email": "a@b.co"})["reminder_slot"] == "07:45"
+    for bad in ({"reminder_slot": "25:00"}, {"reminder_slot": "9:00"}, {"reminder_hours_before": 0}, {"reminder_hours_before": 25},
+                {"owner_email": "not-an-email"}, {"run_from": 5}, {"run_to": 23}, {"run_from": 20, "run_to": 10},
+                {"category_id": "abc"}, {"run_weekdays_only": "yes"}, {"default_format": "reel"}, {"publish_time": "7pm"}):
+        with pytest.raises(ValueError):
+            settings.load(bad)
+
+
+def test_run_window_narrows_hours_and_weekdays():
+    s = settings.load({"run_from": 9, "run_to": 18, "run_weekdays_only": True})
+    assert settings.in_run_window(s, datetime(2026, 12, 2, 10, 0, tzinfo=IST))        # Wednesday 10:00
+    assert not settings.in_run_window(s, datetime(2026, 12, 2, 18, 0, tzinfo=IST))    # window ends at 18:00
+    assert not settings.in_run_window(s, datetime(2026, 12, 5, 10, 0, tzinfo=IST))    # Saturday
+    assert settings.in_run_window(settings.load(None), datetime(2026, 12, 5, 6, 0, tzinfo=IST))
+
+
+def test_reminder_time_follows_the_configured_slot_and_hours():
+    from datetime import time
+    assert queue.reminder_at(date(2026, 12, 1), time(8, 30), timedelta(hours=3)) == datetime(2026, 12, 1, 5, 30, tzinfo=IST)
+    assert queue.reminder_at(date(2026, 12, 1)) == datetime(2026, 12, 1, 5, 0, tzinfo=IST)   # defaults unchanged
+
+
+def test_default_tags_merge_without_duplicates_within_limit():
+    from studio.cli.commands.content import _merge_tags
+    assert _merge_tags(["Cache", "system design"], "cache, tech, ") == ["Cache", "system design", "tech"]
+    many = _merge_tags([], ",".join(f"tag{i:03d}" for i in range(200)))
+    assert sum(len(t) + 1 for t in many) <= 500
