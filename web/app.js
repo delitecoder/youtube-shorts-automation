@@ -170,8 +170,61 @@
       box.appendChild(row);
     });
   }
+  let suggestions = [];
+  async function loadSuggestions() {
+    const data = (await readJsonByName("topic_suggestions.json", [])).data;
+    suggestions = Array.isArray(data) ? data.slice(0, 5) : [];
+    const sel = $("reqSuggest"); sel.length = 1;
+    suggestions.forEach((x, i) => { const o = el("option", `${x.topic}${x.kind === "long" ? " (long)" : ""}`); o.value = String(i); sel.appendChild(o); });
+    sel.options[0].textContent = suggestions.length ? "Choose a suggestion, or write your own below" : "Suggestions appear after Claude's next run";
+  }
+  function pickSuggestion() {
+    const x = suggestions[Number($("reqSuggest").value)];
+    if (!x) return;
+    $("reqTopic").value = x.topic || ""; $("reqNotes").value = x.description || "";
+    $("reqKind").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === (x.kind === "long" ? "long" : "short"))));
+  }
+
+  // What a day still needs: one image per image prompt in the brief, plus a voice (unless voice is Automatic)
+  async function dayNeeds(folderId) {
+    const files = await findInFolder("", folderId);
+    const images = files.filter((f) => f.mimeType.startsWith("image/")).length;
+    const voice = files.some((f) => f.mimeType.startsWith("audio/") || /\.(webm|m4a|mp3|wav)$/i.test(f.name));
+    let wanted = 0, hasBrief = false;
+    for (const fmt of ["short", "long"]) {
+      const b = files.find((f) => f.name === `brief-${fmt}.json`);
+      if (!b) continue;
+      hasBrief = true;
+      try { wanted = Math.max(wanted, (JSON.parse(await (await fileBlob(b.id)).text()).image_prompts || []).length); } catch (e) {}
+    }
+    const missing = [];
+    if (hasBrief && images < Math.max(wanted, 1)) missing.push(`${Math.max(wanted, 1) - images} more image${Math.max(wanted, 1) - images === 1 ? "" : "s"} (name them 01, 02, …)`);
+    if (hasBrief && !voice && settings.voice !== "auto") missing.push("your voice recording");
+    return { hasBrief, images, wanted, voice, missing };
+  }
+  async function loadNeeds() {
+    const d = await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A2:C500`).catch(() => ({ values: [] }));
+    const today = todayIST(), soon = new Date(Date.now() + 8 * 864e5).toISOString().slice(0, 10);
+    const rows = (d.values || []).filter((r) => r[0] >= today && r[0] <= soon);
+    const box = $("needs"); box.textContent = "";
+    for (const r of rows) {
+      const fid = (await findInFolder(r[0], folders.resource, FOLDER_MIME))[0];
+      if (!fid) continue;
+      const n = await dayNeeds(fid.id);
+      if (!n.missing.length) continue;
+      const row = el("div", "", "item");
+      const left = el("div"); left.appendChild(el("div", `${r[0]} · ${r[1] || ""}`)); left.appendChild(el("div", "Needs " + n.missing.join(" and "), "muted"));
+      const go = el("button", "Upload", "btn");
+      go.onclick = guard(async () => { show("plan"); await openDay({ date: r[0], title: r[1] || r[0], body: r[2] || "" }); });
+      row.appendChild(left); row.appendChild(go); box.appendChild(row);
+    }
+    $("needsCard").hidden = !box.children.length;
+  }
+
   async function loadHome() {
     loadRequests().catch((e) => msg(e.message));
+    loadSuggestions().catch(() => {});
+    loadNeeds().catch(() => {});
     const n = await readJsonByName("notifications.json", []);
     const nb = $("notes"); const notes = (n.data || []).slice(-8).reverse();
     if (!notes.length) empty(nb, "Nothing new."); else { nb.textContent = ""; notes.forEach((x) => { const d = el("div"); d.appendChild(el("div", x.text)); d.appendChild(el("div", fmtT(x.at), "muted")); nb.appendChild(d); }); }
@@ -223,7 +276,13 @@
     dayDate = r.date; dayFolder = await ensureFolder(r.date, folders.resource);
     $("dayPanel").hidden = false; $("dayTitle").textContent = r.title; $("dayName").textContent = r.date;
     await Promise.all([loadDayFiles(), loadBrief()]);
+    await renderDayNeeds();
     $("dayPanel").scrollIntoView({ behavior: "smooth" });
+  }
+  async function renderDayNeeds() {
+    const n = await dayNeeds(dayFolder), box = $("dayNeeds"); box.textContent = "";
+    if (!n.hasBrief) return;
+    box.appendChild(el("div", n.missing.length ? "Still needed: " + n.missing.join(" and ") + "." : "All resources are in. Claude builds the video at its next run.", n.missing.length ? "need" : "pill ok"));
   }
   async function loadDayFiles() {
     const files = (await findInFolder("", dayFolder)).filter((f) => !f.name.startsWith("brief"));
@@ -269,7 +328,7 @@
       msg(`Uploading ${f.name}…`);
       await uploadNew(f.name, dayFolder, f.type || "application/octet-stream", f);
     }
-    $("dayUpload").value = ""; msg("Uploaded"); await loadDayFiles();
+    $("dayUpload").value = ""; msg("Uploaded to your Drive"); await loadDayFiles(); await renderDayNeeds();
   }
   let rec = null, chunks = [];
   async function recStart() {
@@ -288,7 +347,7 @@
     const type = rec.mimeType || "audio/webm";
     const ext = type.includes("mp4") ? "m4a" : "webm";
     await uploadNew(`voice-${Date.now()}.${ext}`, dayFolder, type, new Blob(chunks, { type }));
-    $("recState").textContent = "Saved"; await loadDayFiles();
+    $("recState").textContent = "Saved to your Drive"; await loadDayFiles(); await renderDayNeeds();
   }
 
   // ---------- VIDEOS: preview + feedback (publish list is publish.js)
@@ -364,6 +423,8 @@
       const card = el("div");
       card.appendChild(el("div", s.authorDisplayName, "muted"));
       card.appendChild(el("div", (s.textDisplay || "").replace(/<[^>]+>/g, "")));
+      const own = s.authorChannelId && s.authorChannelId.value === ch.id;
+      if (own) { card.appendChild(el("span", "Your comment", "pill")); box.appendChild(card); continue; }
       const done = replied[id] || t.snippet.totalReplyCount > 0;
       if (done) { card.appendChild(el("span", "Replied", "pill ok")); box.appendChild(card); continue; }
       const draft = drafts[id] || draftReply(s);
@@ -434,6 +495,7 @@
   $("signin").onclick = signIn;
   $("signout").onclick = signOut;
   wireSeg($("reqKind")); wireSeg($("fRating"));
+  $("reqSuggest").onchange = pickSuggestion;
   $("reqSend").onclick = guard(sendRequest);
   $("newRow").onclick = () => editRow(null);
   $("cCancel").onclick = () => ($("rowEditor").hidden = true);

@@ -131,7 +131,68 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
     day = dr.folder(_day(a), res)
     name = f"brief-{brief['format']}.json"
     _write(ctx, f"resource/{_day(a)}/{name}", lambda: dr.write_json(name, brief, day))
-    out({"ok": True, "saved": f"resource/{_day(a)}/{name}"})
+    n_img = len(brief.get("image_prompts") or []) or 1
+    need = f"{n_img} image{'s' if n_img != 1 else ''} (01, 02, ...)"
+    from studio.content import settings as st
+    if st.load(dr.read_json("settings.json", {}))["voice"] != "auto":
+        need += " and your voice recording"
+    text = f"Script ready for {_day(a)} ({brief['format']}): please upload {need} in Plan."
+    _write(ctx, "notify owner: resources needed", lambda: _notify(dr, text))
+    out({"ok": True, "saved": f"resource/{_day(a)}/{name}", "asked_owner_for": need})
+    return 0
+
+
+# ---------------------------------------------------------------- topic suggestions
+def cmd_content_suggestions_save(ctx: Ctx, a) -> int:
+    items = json.loads(Path(a.file).read_text(encoding="utf-8"))
+    problems = []
+    if not isinstance(items, list) or not 2 <= len(items) <= 3:
+        problems.append("need 2 or 3 suggestions")
+    for i, x in enumerate(items if isinstance(items, list) else []):
+        if not (x.get("topic") or "").strip() or not (x.get("description") or "").strip():
+            problems.append(f"suggestion {i + 1}: topic and description are required")
+        if x.get("kind", "short") not in ("short", "long"):
+            problems.append(f"suggestion {i + 1}: kind must be short or long")
+    if problems:
+        out({"ok": False, "problems": problems})
+        return 2
+    dr = _drive(ctx)
+    _write(ctx, "topic_suggestions.json", lambda: dr.write_json("topic_suggestions.json", items))
+    out({"ok": True, "saved": len(items)})
+    return 0
+
+
+# ---------------------------------------------------------------- on-demand: give the request a date
+def cmd_content_request_claim(ctx: Ctx, a) -> int:
+    """Pick the first date from today with no brief for this format, add a Content row if the date has none."""
+    from datetime import timedelta
+    from studio.core.google_auth import build_service
+    dr = _drive(ctx)
+    req_folder = dr.folder("requests")
+    r = dr.read_json(a.id, None, req_folder)
+    if r is None:
+        out({"ok": False, "error": f"no request {a.id}"})
+        return 2
+    fmt = "long" if r.get("kind") == "long" else "short"
+    res = dr.folder("resource")
+    rows, _ = _rows(ctx)
+    taken = {x.date.isoformat() for x in rows}
+    d = _today()
+    for _ in range(60):
+        folder = dr.folder(d.isoformat(), res, create=False)
+        if not folder or not dr.find(f"brief-{fmt}.json", folder):
+            break
+        d += timedelta(days=1)
+    day = d.isoformat()
+    if day not in taken:
+        cfg = _cfg()
+        svc = build_service("sheets", "v4", ctx.profile)
+        _write(ctx, f"Content row {day}", lambda: svc.spreadsheets().values().append(
+            spreadsheetId=cfg["content_sheet_id"], range=f"{cfg['content_tab']}!A:C", valueInputOption="RAW",
+            insertDataOption="INSERT_ROWS", body={"values": [[day, r.get("topic", ""), r.get("notes", "")]]}).execute())
+    r.update({"status": "working", "date": day, "format": fmt})
+    _write(ctx, f"requests/{a.id} -> {day}", lambda: dr.write_json(a.id, r, req_folder))
+    out({"ok": True, "date": day, "format": fmt, "topic": r.get("topic")})
     return 0
 
 
@@ -285,4 +346,6 @@ def register(sub) -> None:
     p.add_argument("--status", required=True, choices=("working", "done", "failed"))
     p.add_argument("--note")
     sub.add_parser("content-learn")
+    p = sub.add_parser("content-suggestions-save"); p.add_argument("--file", required=True)
+    p = sub.add_parser("content-request-claim"); p.add_argument("--id", required=True)
     p = sub.add_parser("content-notify"); p.add_argument("--text", required=True)

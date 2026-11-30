@@ -6,6 +6,9 @@ const ROOT = "1DrkaYk2eLFrR87ERSIWMVzlVlwct-m2V";
 let nextId = 1;
 const files = { [ROOT]: { id: ROOT, name: "root", mimeType: "application/vnd.google-apps.folder", parents: [], body: "" } };
 const sheet = [["date", "title", "content"]];
+files.sug = { id: "sug", name: "topic_suggestions.json", parents: [ROOT], mimeType: "application/json",
+  body: JSON.stringify([{ topic: "Why UPI sometimes says pending", description: "Follow-up to your top video", kind: "short" },
+                        { topic: "How Netflix streams to millions", description: "System design deep dive", kind: "long" }]) };
 const calls = { replies: [], ytUpload: 0, thumb: 0 };
 function add(name, parents, mimeType, body) { const id = "f" + nextId++; files[id] = { id, name, parents, mimeType, body: body || "", createdTime: new Date().toISOString() }; return files[id]; }
 function query(q) {
@@ -42,7 +45,9 @@ async function fake(route) {
   if (mm && m === "PUT") { sheet[Number(mm[1]) - 1] = JSON.parse(req.postData()).values[0]; return json(route, {}); }
   if (p === "/youtube/v3/channels") return json(route, { items: [{ id: "UC1", statistics: { subscriberCount: "120", viewCount: "4500" } }] });
   if (p === "/v2/reports") return json(route, { rows: [[321]] });
-  if (p === "/youtube/v3/commentThreads") return json(route, { items: [{ snippet: { totalReplyCount: 0, topLevelComment: { id: "c1", snippet: { authorDisplayName: "Asha", textDisplay: "How does this work?" } } } }] });
+  if (p === "/youtube/v3/commentThreads") return json(route, { items: [
+    { snippet: { totalReplyCount: 0, topLevelComment: { id: "c0", snippet: { authorDisplayName: "Me", authorChannelId: { value: "UC1" }, textDisplay: "Pinned: tell me your questions" } } } },
+    { snippet: { totalReplyCount: 0, topLevelComment: { id: "c1", snippet: { authorDisplayName: "Asha", authorChannelId: { value: "UCx" }, textDisplay: "How does this work?" } } } }] });
   if (p === "/youtube/v3/comments" && m === "POST") { calls.replies.push(JSON.parse(req.postData())); return json(route, { id: "r1" }); }
   if (p === "/upload/youtube/v3/videos" && m === "POST") { calls.ytUpload++; calls.ytMeta = JSON.parse(req.postData()); return json(route, {}, 200, { Location: "https://www.googleapis.com/upload/youtube/v3/session/1", "Access-Control-Expose-Headers": "Location" }); }
   if (p === "/upload/youtube/v3/session/1") return json(route, { id: "yt123" });
@@ -78,6 +83,10 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   check("still signed in after reload", !(await page.isVisible("#login")));
 
   // Home: on-demand request
+  await page.waitForFunction(() => document.getElementById("reqSuggest").options.length === 3);
+  await page.selectOption("#reqSuggest", "1");
+  check("suggestion fills topic, notes and kind", (await page.inputValue("#reqTopic")) === "How Netflix streams to millions" &&
+    (await page.inputValue("#reqNotes")).includes("deep dive") && (await page.getAttribute('#reqKind [data-v="long"]', "aria-pressed")) === "true");
   await page.click('#reqKind [data-v="long"]');
   await page.fill("#reqTopic", "How CDNs work");
   await page.click("#reqSend");
@@ -93,12 +102,18 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.click("#cSave");
   await page.waitForFunction(() => document.getElementById("rows").textContent.includes("Caching"));
   check("content row appended to the sheet", sheet.some((r) => r[1] === "Caching" && r[0] === "2026-12-05"));
+  const res = Object.values(files).find((f) => f.name === "resource");
+  const day = add("2026-12-05", [res.id], "application/vnd.google-apps.folder");
+  add("brief-short.json", [day.id], "application/json", JSON.stringify({ format: "short", image_prompts: ["a", "b"], seo: { title_options: ["Caching"] } }));
   await page.click("#rows .item div");
   await page.waitForSelector("#dayPanel:not([hidden])");
+  await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images"));
+  check("day shows what is still needed", (await page.textContent("#dayNeeds")).includes("voice"));
   await page.setInputFiles("#dayUpload", [{ name: "01.png", mimeType: "image/png", buffer: Buffer.from("png") }, { name: "voice.m4a", mimeType: "audio/mp4", buffer: Buffer.from("aud") }]);
   await page.waitForFunction(() => document.getElementById("dayFiles").textContent.includes("voice.m4a"));
   const dayFolder = Object.values(files).find((f) => f.name === "2026-12-05");
-  check("resources uploaded into resource/<date>/", query(`'${dayFolder.id}' in parents`).length === 2);
+  check("resources uploaded into resource/<date>/ in Drive", query(`'${dayFolder.id}' in parents`).filter((f) => !f.name.startsWith("brief")).length === 2);
+  await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("1 more image"));
 
   // Settings
   await page.click('nav [data-tab="settings"]');
@@ -144,7 +159,8 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   // Channel: automatic reply mode posts the reply once
   await page.click('nav [data-tab="channel"]');
   await page.waitForFunction(() => document.getElementById("comments").textContent.includes("Auto-replied"));
-  check("automatic mode replies to the comment", calls.replies.length === 1 && calls.replies[0].snippet.parentId === "c1");
+  check("automatic mode replies once, never to the owner's own comment", calls.replies.length === 1 && calls.replies[0].snippet.parentId === "c1");
+  check("own comment is labelled, not answered", (await page.textContent("#comments")).includes("Your comment"));
   check("channel stats shown", (await page.textContent("#subs")) === "120");
 
   // Sign out

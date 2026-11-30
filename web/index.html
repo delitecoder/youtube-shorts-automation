@@ -10,14 +10,24 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-ink:#fff;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--soft:#eef2ff}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0b0f17;--card:#131a26;--ink:#e5e7eb;--muted:#9ca3af;--line:#243042;--accent:#60a5fa;--accent-ink:#0b0f17;--soft:#1a2436}}
-:root[data-theme="dark"]{--bg:#0b0f17;--card:#131a26;--ink:#e5e7eb;--muted:#9ca3af;--line:#243042;--accent:#60a5fa;--accent-ink:#0b0f17;--soft:#1a2436}
+:root{--bg:#f4f5fb;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e6e8f0;--accent:#6d28d9;--accent-ink:#fff;--ok:#15803d;--warn:#b45309;--bad:#be123c;--soft:#f1ecff;
+ --c1:#6d28d9;--c2:#db2777;--c3:#ea580c;--c4:#0891b2;--c5:#16a34a;--grad:linear-gradient(135deg,#6d28d9 0%,#db2777 55%,#f97316 100%)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0d0b16;--card:#171425;--ink:#ece9f6;--muted:#a6a1b8;--line:#2a2540;--accent:#a78bfa;--accent-ink:#120f1d;--soft:#231d38}}
+:root[data-theme="dark"]{--bg:#0d0b16;--card:#171425;--ink:#ece9f6;--muted:#a6a1b8;--line:#2a2540;--accent:#a78bfa;--accent-ink:#120f1d;--soft:#231d38}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{position:sticky;top:0;z-index:5;background:var(--grad);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700}
-.brand img{width:26px;height:26px}
+.brand img{width:26px;height:26px;border-radius:7px;box-shadow:0 0 0 2px #ffffff55}
+header .muted{color:#ffffffd0}header button.ghost{color:#fff;border-color:#ffffff66;background:transparent}
+.hero{background:var(--grad);color:#fff;border:0}.hero .muted,.hero label{color:#ffffffd9}
+.hero input,.hero textarea,.hero select{background:#ffffff1f;border-color:#ffffff55;color:#fff}.hero input::placeholder,.hero textarea::placeholder{color:#ffffffaa}
+.hero select option{color:#111}.hero .seg{border-color:#ffffff66}.hero .seg button{background:transparent;color:#fff}
+.hero .seg button[aria-pressed="true"]{background:#fff;color:var(--c1)}.hero button.btn{background:#fff;color:var(--c1);border-color:#fff}
+.tile{border:0;color:#fff}.tile .muted{color:#ffffffd9}.t1{background:linear-gradient(135deg,#0891b2,#2563eb)}.t2{background:linear-gradient(135deg,#16a34a,#0d9488)}
+.card.accent-1{border-left:5px solid var(--c1)}.card.accent-2{border-left:5px solid var(--c2)}.card.accent-3{border-left:5px solid var(--c3)}.card.accent-4{border-left:5px solid var(--c4)}.card.accent-5{border-left:5px solid var(--c5)}
+.need{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:10px;padding:10px 12px;margin:8px 0}
+@media (prefers-color-scheme: dark){.need{background:#2a1a0e;border-color:#9a3412;color:#fdba74}}
 main{max-width:720px;margin:0 auto;padding:16px 16px 96px}
 h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:14px 0 6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
@@ -26,7 +36,7 @@ h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:14px 0 6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stat{font-size:24px;font-weight:700}
 button{font:inherit;cursor:pointer;border-radius:10px;padding:10px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:42px}
-button.btn{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.btn{background:var(--grad);color:#fff;border:0;font-weight:600}
 button.ghost{color:var(--accent)}button:disabled{opacity:.45;cursor:default}
 button.full{width:100%}
 input,textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;min-height:42px}
@@ -43,7 +53,8 @@ video{width:100%;border-radius:12px;background:#000;max-height:70vh}
 pre{white-space:pre-wrap;background:var(--soft);padding:10px;border-radius:10px;font:13px/1.45 ui-monospace,Menlo,monospace;margin:6px 0}
 nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{border:0;border-radius:0;background:none;color:var(--muted);font-size:11px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px}
-nav svg{width:22px;height:22px}nav button[aria-current="page"]{color:var(--accent);font-weight:600}
+nav svg{width:22px;height:22px}nav button[aria-current="page"]{color:var(--accent);font-weight:700}
+nav button[aria-current="page"] svg{background:var(--soft);border-radius:10px;padding:2px;width:30px}
 #login{min-height:75vh;display:grid;place-items:center;text-align:center;padding:16px}
 #toast{position:fixed;left:16px;right:16px;bottom:84px;max-width:560px;margin:0 auto;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;z-index:9}
 .rec{width:12px;height:12px;border-radius:50%;background:var(--bad);display:inline-block;animation:blink 1s infinite}@keyframes blink{50%{opacity:.2}}
@@ -68,21 +79,24 @@ nav svg{width:22px;height:22px}nav button[aria-current="page"]{color:var(--accen
 <main id="app" hidden>
   <!-- HOME -->
   <section data-page="home">
-    <div class="card">
+    <div class="card accent-3" id="needsCard" hidden><h2>Waiting for your resources</h2><div id="needs" class="list"></div></div>
+    <div class="card hero">
       <h2>Make a video now</h2>
+      <label for="reqSuggest">Suggested from your past videos</label>
+      <select id="reqSuggest"><option value="">Choose a suggestion, or write your own below</option></select>
       <div class="seg" id="reqKind"><button aria-pressed="true" data-v="short">Short</button><button aria-pressed="false" data-v="long">Long video</button></div>
       <label for="reqTopic">Topic</label><input id="reqTopic" placeholder="e.g. How UPI payments settle">
       <label for="reqNotes">Notes (optional)</label><textarea id="reqNotes" placeholder="Angle, audience, anything to include"></textarea>
       <button class="btn full" id="reqSend" style="margin-top:12px">Request video</button>
       <p class="muted">Claude picks this up at its next check and writes the script and image prompts. You will see it under Plan.</p>
     </div>
-    <div class="card"><h2>Requests</h2><div id="reqList" class="list"></div></div>
+    <div class="card accent-1"><h2>Requests</h2><div id="reqList" class="list"></div></div>
     <div class="grid2">
-      <div class="card"><div class="muted">Views, last 7 days</div><div class="stat" id="views">–</div></div>
-      <div class="card"><div class="muted">Subscribers</div><div class="stat" id="subsHome">–</div></div>
+      <div class="card tile t1"><div class="muted">Views, last 7 days</div><div class="stat" id="views">–</div></div>
+      <div class="card tile t2"><div class="muted">Subscribers</div><div class="stat" id="subsHome">–</div></div>
     </div>
-    <div class="card"><h2>Notifications</h2><div id="notes" class="list"></div></div>
-    <div class="card"><h2>What improved from your feedback</h2><div id="learn" class="list"></div></div>
+    <div class="card accent-4"><h2>Notifications</h2><div id="notes" class="list"></div></div>
+    <div class="card accent-5"><h2>What improved from your feedback</h2><div id="learn" class="list"></div></div>
   </section>
 
   <!-- PLAN -->
@@ -100,10 +114,11 @@ nav svg{width:22px;height:22px}nav button[aria-current="page"]{color:var(--accen
     </div>
     <div class="card" id="dayPanel" hidden>
       <div class="row spread"><h2 id="dayTitle"></h2><button class="ghost" id="dayClose">Close</button></div>
+      <div id="dayNeeds"></div>
       <div id="dayBrief"></div>
       <h3>Resources in resource/<span id="dayName"></span>/</h3>
       <div id="dayFiles" class="list"></div>
-      <label for="dayUpload">Upload images, voice or video clips</label>
+      <label for="dayUpload">Upload images, voice or video clips (saved to your Drive)</label>
       <input id="dayUpload" type="file" multiple accept="image/*,audio/*,video/*">
       <h3>Record narration</h3>
       <div class="row"><button id="recStart">Start recording</button><button id="recStop" disabled>Stop &amp; save</button><span id="recState" class="muted"></span></div>
