@@ -72,6 +72,7 @@
     c.appendChild(head);
     if (it.error) c.appendChild(S().el("div", "Error: " + it.error, "muted"));
     if (it.youtube_id) c.appendChild(S().el("div", "YouTube ID: " + it.youtube_id, "muted"));
+    if (it.thumbnail_pending) c.appendChild(S().el("div", "Thumbnail pending: " + (it.thumbnail_error || ""), "pill warn"));
 
     const editable = !it.state || EDITABLE.has(it.state);
     const title = Object.assign(document.createElement("input"), { value: it.title || "", maxLength: TITLE_MAX, disabled: !editable });
@@ -111,7 +112,10 @@
     const cancelBtn = S().el("button", "Cancel publish", "ghost");
     cancelBtn.disabled = it.state !== "publish_requested";
     cancelBtn.onclick = () => guard(async () => put(Object.assign({}, it, { state: "ready" }), "publish cancelled"));
-    [save, readyBtn, pubBtn, cancelBtn].forEach((b) => row.appendChild(b));
+    const retryBtn = S().el("button", "Retry thumbnail", "ghost");
+    retryBtn.hidden = !(it.youtube_id && it.thumbnail_pending);
+    retryBtn.onclick = () => guard(() => retryThumb(it));
+    [save, readyBtn, pubBtn, cancelBtn, retryBtn].forEach((b) => row.appendChild(b));
     c.appendChild(row);
     return c;
   }
@@ -133,17 +137,43 @@
     const when = new Date(it.publish_at).toLocaleString();
     if (!window.confirm(`Upload "${it.title}" to YouTube as private and publish it at ${when}?`)) return;
     await put(Object.assign({}, it, { state: "publish_requested" }), "publish requested by owner");
-    let current = Object.assign({}, it, { state: "publish_requested" });
+    const current = Object.assign({}, it, { state: "publish_requested" });
+    let videoId;
     try {
-      const videoId = await uploadVideo(current);
-      await thumbSet(videoId, current.thumbnail_id);
-      await put(Object.assign({}, current, { state: "uploaded", youtube_id: videoId, error: "" }), "uploaded");
-      S().msg("Uploaded. YouTube will publish at the scheduled time.");
+      videoId = await uploadVideo(current);
     } catch (e) {
       // no automatic retry: the owner decides what to do next (rules.md section 6)
       await put(Object.assign({}, current, { state: "needs_manual_review", error: String(e.message || e).slice(0, 300) }), "upload failed");
       S().msg("Upload failed; marked for manual review. Nothing was retried.");
+      return;
     }
+    // the video is up; a thumbnail problem must not repeat the video upload
+    const thumbErr = await tryThumb(videoId, current.thumbnail_id);
+    await put(Object.assign({}, current, { state: "uploaded", youtube_id: videoId, error: "",
+      thumbnail_pending: !!thumbErr, thumbnail_error: thumbErr }), "uploaded");
+    S().msg(thumbErr ? "Video uploaded and scheduled. Thumbnail not set: " + thumbErr
+                     : "Uploaded. YouTube will publish at the scheduled time.");
+  }
+
+  async function tryThumb(videoId, thumbId) {
+    try { await thumbSet(videoId, thumbId); return ""; }
+    catch (e) { return thumbnailMessage(e); }
+  }
+
+  // YouTube only allows custom thumbnails on channels with phone verification (HTTP 403).
+  function thumbnailMessage(e) {
+    const text = String(e && e.message || e);
+    if (/\b403\b/.test(text)) {
+      return "custom thumbnails need phone verification on this YouTube channel. Verify the channel, then press Retry thumbnail.";
+    }
+    return "thumbnail upload failed (" + text.slice(0, 120) + "). Press Retry thumbnail to try again.";
+  }
+
+  async function retryThumb(it) {
+    if (!it.youtube_id) return S().msg("Nothing to retry: the video is not uploaded");
+    const err = await tryThumb(it.youtube_id, it.thumbnail_id);
+    await put(Object.assign({}, it, { thumbnail_pending: !!err, thumbnail_error: err }), err ? "thumbnail retry failed" : "thumbnail set");
+    S().msg(err || "Thumbnail set");
   }
 
   async function uploadVideo(it) {

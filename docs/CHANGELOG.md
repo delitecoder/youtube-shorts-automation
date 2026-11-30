@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — owner content flow, publish queue, app-click approval
+- Content sheet queue with 5-hour reminders, daily style rule (never repeats), feedback to learnings, 30-day archive.
+- Voice cleanup: dead air removed, loudness -16 LUFS. Resource-to-video assembly with ffmpeg.
+- Publish screen: edit title, description, tags, thumbnail and schedule. Publish uploads private with a scheduled
+  publish time. Upload failures go to manual review, never retried. Custom thumbnails need phone verification;
+  a thumbnail problem keeps the uploaded video and offers Retry thumbnail.
+- rules.md §6.1 and CLAUDE.md: the owner's Publish click is the approval (owner authorised in chat). Email approval still valid.
+- Dashboard publish check (studio/youtube/approval/dashboard.py) with a parity test against web/publish.js.
+- Storywriter creative package (SEO, hooks, thumbnail prompts) checked by studio/content/creative.py.
+
 ## 2026-11-30 — Stickman Video Director removed
 - Removed the stickman figure, the story world (cast, locations, camera), the paper look and the
   `paper-story` style. Thumbnails are now plain title cards.

@@ -111,6 +111,23 @@ STORY: follow the planned story_structure as a real story (setting, tension, tur
   Vary the types; never three of the same type in a row. Every scene: one clear point + one reaction.
 - Storyboard top-level: "music": "curious|upbeat|calm|tense|fun" (mood of the whole video) and
   "thumbnail_text": 3–5 big words that make people click (true to the video).
+CREATIVE PACKAGE (owner content flow, rules.md section 11; English only; one video per format per day):
+- Return a JSON object "creative" next to the storyboard with exactly these keys:
+  - "format": "short" or "long".
+  - "seo": {"title_options": [3 titles, each 100 characters or fewer, the main keyword in the first 60],
+    "description": plain text, first two lines state the lesson, then chapters for long videos and the sources,
+    "tags": keywords (total 500 characters or fewer), "hashtags": for Shorts must include "#Shorts"}.
+  - "hooks": 3 viral openings. Each one is a claim or question that a viewer can check in the first 2 seconds.
+    Never use filler openers ("In today's fast-paced world", "Unlock the power", "dive into").
+  - "thumbnail_prompts": 3 image prompts for the thumbnail. Each has a different composition (close-up, split
+    screen, bold object), one big readable word or number at most, and the video's style. No real people's
+    likenesses unless the owner supplied them.
+  - "image_prompts": one per scene that needs a picture. "background_prompts": 1–3 for backgrounds.
+- The style is given by the owner's daily style choice; never use another style family.
+- Apply the owner's feedback notes (from learnings.json) to the hook, pacing and visuals.
+- Never invent numbers, quotes or dates. Every claim maps to research sources.
+- The creative package is checked by studio.content.creative.check_brief. A brief with problems is rewritten.
+
 3D SCENES (three.js, free, rendered on our server): use 1–2 per Short and 3–6 per long video
 for the moments a real 3D picture explains best:
 - {"type":"three","template":"servers","nodes":["Users","Load balancer","Server A","Server B","Server C"]}
