@@ -33,6 +33,9 @@ VISUAL_TYPES = {
     "image": {"asset"},          # file name of an image fetched with `studio fetch-asset`
     "custom": {"code"},          # scene-coder (camera man) HTML+GSAP in scenes/<code>.html/.js
     "three": {"template"},
+    "kinetic": {"words"},        # big words that land one by one (kinetic typography)
+    "exploded": {"layers"},      # stacked layers that pull apart, each labelled (exploded view)
+    "flow": {"nodes"},           # a packet travels down a chain of nodes (data path)
     # three.js 3D: servers | globe | stack | bars (renderer/hyperframes/three_scenes.js)
 }
 OUTRO_TYPE = "subscribe"         # added automatically by with_outro(); not written by the storywriter

@@ -59,3 +59,26 @@ def test_robotic_voice_is_never_used_silently(tmp_path, monkeypatch):
 def test_compact_style_is_used_for_content_videos():
     sb = graphics.storyboard_from_brief(GOOD, ["One.", "Two.", "Three."], "short", "t")
     assert sb["compact"] is True and sb["style"]["captions"] == "underline"
+
+
+def test_new_scene_techniques_are_valid_and_neighbours_must_differ():
+    brief = {"scenes": [
+        {"narration": "Billions of devices.", "graphic": {"type": "kinetic", "words": ["Billions", "online"]}},
+        {"narration": "Each has an address.", "graphic": {"type": "exploded", "layers": ["Home", "Router", "Device"]}},
+        {"narration": "Names become numbers.", "graphic": {"type": "flow", "nodes": ["Name", "DNS", "IP"]}},
+        {"narration": "Packets travel.", "graphic": {"type": "flow", "nodes": ["Phone", "Router"]}},
+    ]}
+    msgs = graphics.problems(brief)
+    assert not any("must be one of" in m for m in msgs)
+    assert any("scene 4: same graphic type as scene 3" in m for m in msgs)
+    assert "kinetic" in graphics.ALLOWED and "exploded" in graphics.ALLOWED and "flow" in graphics.ALLOWED
+
+
+def test_new_techniques_render_their_elements():
+    from studio.video import hyperframes as hf
+    h, js = hf._visual(0, {"type": "kinetic", "words": ["Billions", "online"]}, 0.0, 4.0, "#22d3ee", {})
+    assert 'class="kinetic"' in h and 's0k1' in h and len(js) == 2
+    h, js = hf._visual(1, {"type": "exploded", "layers": ["Home", "Router", "Device"]}, 4.0, 4.0, "#22d3ee", {})
+    assert h.count('class="slab"') == 3 and len(js) == 6
+    h, js = hf._visual(2, {"type": "flow", "nodes": ["Name", "DNS", "IP"]}, 8.0, 4.0, "#22d3ee", {})
+    assert 'id="s2p"' in h and h.count('class="fnode"') == 3 and any('"#s2p"' in j and "y:200" in j for j in js)

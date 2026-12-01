@@ -99,6 +99,18 @@ def palette_for(storyboard: dict) -> dict:
     day = int(digits[:8]) if len(digits) >= 8 else 0
     long_ = storyboard.get("format") == "long"
     return PALETTES[(day + (2 if long_ else 0)) % len(PALETTES)]
+# Scene techniques added for adaptive creative direction: kinetic type, exploded layers, a packet flow.
+NEW_CSS = """
+.kinetic{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 80px;font-weight:900;font-size:150px;line-height:.95;letter-spacing:-.02em}
+.kinetic span{display:block;white-space:nowrap}
+.exploded{position:absolute;inset:0}
+.slab{position:absolute;left:50%;top:50%;width:560px;height:104px;margin-left:-280px;margin-top:-52px;border:3px solid;border-radius:18px;background:rgba(10,14,32,.88);display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:40px;line-height:1.15;padding:0 24px}
+.flow{position:absolute;left:0;right:0;top:50%;height:820px;margin-top:-410px}
+.fnode{position:absolute;left:50%;margin-left:-230px;width:460px;height:112px;border:3px solid;border-radius:20px;background:rgba(10,14,32,.88);display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:40px;line-height:1.15;padding:0 24px}
+.packet{position:absolute;left:50%;margin-left:-16px;top:56px;width:32px;height:32px;border-radius:50%;box-shadow:0 0 28px currentColor}
+"""
+
+
 KEYWORDS = {"def", "return", "class", "import", "from", "for", "in", "if", "else", "while", "async",
             "await", "const", "let", "function", "True", "False", "None"}
 
@@ -220,6 +232,39 @@ def _visual(i: int, v: dict, t0: float, dur: float, accent: str, images: dict) -
                f'tl.fromTo("#{sid}sw",{{x:"-120%"}},{{x:"220%",duration:1.1,ease:"power2.inOut"}},{t0 + 0.6:.3f});']
         if v.get("caption"):
             js.append(f'tl.from("#{sid}cap",{{y:30,opacity:0,duration:0.4}},{t0 + 0.8:.3f});')
+    elif k == "kinetic":                          # big words that slam in one by one; the last word takes the accent
+        ws = [str(w) for w in v["words"][:6]]
+        spans = "".join(f'<span id="{sid}k{j}" style="color:{accent if j == len(ws) - 1 else "#ffffff"}">{e(w)}</span>'
+                        for j, w in enumerate(ws))
+        out = f'<div class="kinetic">{spans}</div>'
+        step = max(0.35, (dur - 1.0) / max(len(ws), 1))
+        for j in range(len(ws)):
+            js.append(f'tl.from("#{sid}k{j}",{{y:90,scale:1.25,opacity:0,duration:0.34,ease:"expo.out"}},'
+                      f'{t0 + 0.2 + j * step:.3f});')
+    elif k == "exploded":                         # layers start stacked and pull apart, top to bottom, each labelled
+        ls = [str(x) for x in v["layers"][:4]]
+        n = len(ls)
+        parts = "".join(f'<div class="slab" id="{sid}s{j}" style="border-color:{ACCENTS[j % 4]}"><span>{e(x)}</span></div>'
+                        for j, x in enumerate(ls))
+        out = f'<div class="exploded">{parts}</div>'
+        for j in range(n):
+            gap = (j - (n - 1) / 2) * 150
+            js.append(f'tl.from("#{sid}s{j}",{{opacity:0,duration:0.3}},{t0 + 0.1:.3f});')
+            js.append(f'tl.to("#{sid}s{j}",{{y:{gap:.0f},duration:0.8,ease:"power3.out"}},{t0 + 0.6 + j * 0.25:.3f});')
+    elif k == "flow":                             # nodes down the screen; a packet travels from one to the next
+        ns = [str(x) for x in v["nodes"][:4]]
+        parts = "".join(f'<div class="fnode" id="{sid}f{j}" style="top:{j * 200}px;border-color:{ACCENTS[j % 4]}">{e(x)}</div>'
+                        for j, x in enumerate(ns))
+        out = f'<div class="flow">{parts}<div class="packet" id="{sid}p" style="background:{accent};color:{accent}"></div></div>'
+        segs = max(len(ns) - 1, 1)
+        leg = max(0.5, (dur - 1.2) / segs)
+        js.append(f'tl.from("#{sid}p",{{opacity:0,duration:0.2}},{t0 + 0.2:.3f});')
+        for j in range(len(ns)):
+            js.append(f'tl.from("#{sid}f{j}",{{opacity:0,scale:0.85,duration:0.4,ease:"power2.out"}},'
+                      f'{t0 + 0.2 + j * leg:.3f});')
+        for j in range(1, len(ns)):
+            js.append(f'tl.to("#{sid}p",{{y:{j * 200},duration:{leg * 0.8:.3f},ease:"power1.inOut"}},'
+                      f'{t0 + 0.2 + (j - 1) * leg + 0.2:.3f});')
     elif k == "subscribe":
         out = (f'<div class="sub"><div class="btn" id="{sid}btn">SUBSCRIBE</div>'
                f'<div class="btn done" id="{sid}done">SUBSCRIBED ✓</div>'
@@ -480,7 +525,7 @@ def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path
 
     css = CSS.replace("background:radial-gradient(1200px 900px at 20% 10%,#1d2a5c 0%,transparent 60%),"
                       "radial-gradient(900px 900px at 90% 80%,#3a1747 0%,transparent 60%),linear-gradient(#0a0e20,#151030);",
-                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + THREE_CSS
+                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + NEW_CSS + THREE_CSS
     doc = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>'
            f'<div id="stage" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" '
            f'data-width="{w_px}" data-height="{h_px}" data-fps="{FPS}">{"".join(body)}</div>'

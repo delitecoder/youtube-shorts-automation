@@ -21,7 +21,8 @@ CHROME = Path("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome")
 INTRO_S, OUTRO_S = 1.6, 2.0
 BRAND = "DELITECODER"
 # the graphic types the brief may use (custom and image need files, so they are left to the full studio pipeline)
-ALLOWED = ("title", "bullets", "code", "diagram", "stat", "comparison", "timeline", "question", "three")
+ALLOWED = ("title", "bullets", "code", "diagram", "stat", "comparison", "timeline", "question", "three",
+           "kinetic", "exploded", "flow")
 
 
 def problems(brief: dict) -> list[str]:
@@ -44,6 +45,9 @@ def problems(brief: dict) -> list[str]:
     types = [(sc.get("graphic") or {}).get("type") for sc in scenes]
     if len(scenes) >= 3 and len(set(types)) < 2:
         out.append("use at least two different graphic types so the video does not look repeated")
+    for i in range(1, len(types)):
+        if types[i] and types[i] == types[i - 1]:
+            out.append(f"scene {i + 1}: same graphic type as scene {i}; vary the technique between neighbouring scenes")
     return out
 
 

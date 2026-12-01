@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 (adaptive design, first slice) — three new scene techniques
+- **New graphic types:** `kinetic` (big words that land one by one, last word in the accent colour), `exploded` (stacked layers that
+  pull apart, each labelled) and `flow` (a packet travelling down a chain of nodes). Drawn by HyperFrames; no new dependencies.
+- **Variety rule:** the graphics gate rejects the same technique in two neighbouring scenes, on top of the two-types rule.
+- **Not yet:** per-video creative direction (analysis, look, camera), 3D/isometric/macro techniques and the scene critic.
+- Tests: `tests/test_graphics.py` covers the new types and the neighbour rule.
+
 ## 2026-12-01 (motion graphics) — HyperFrames + Remotion, no pictures needed
 - **Visuals option:** per video (day panel) and default (Settings): Motion graphics or My pictures. In graphics mode the brief has one
   `graphic` per scene (question, stat, diagram, timeline, comparison, bullets, code) drawn from the script; no picture prompts, uploads or
