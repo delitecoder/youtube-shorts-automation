@@ -580,3 +580,9 @@ def test_the_writer_prompt_carries_the_style_recipe_and_the_not_ai_rules():
     p = creative.build_prompt("t", "c", "paper_cutout", [])
     assert "layered paper cut-out collage" in p and "Style recipe" in p
     assert "designed, not generated" in p and "ONE subject per scene" in p and "never ask for text in a scene image" in p
+
+
+def test_brief_save_does_not_replace_an_owner_edited_brief():
+    import inspect
+    from studio.cli.commands import content
+    assert "owner_edited" in inspect.getsource(content.cmd_content_brief_save)

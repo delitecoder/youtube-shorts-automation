@@ -140,6 +140,9 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
     res = dr.folder("resource")
     day = dr.folder(_day(a), res)
     name = f"brief-{brief['format']}.json"
+    if (dr.read_json(name, {}, day) or {}).get("owner_edited"):
+        out({"ok": False, "error": f"{name} was edited by the owner; not replaced"})
+        return 2
     _write(ctx, f"resource/{_day(a)}/{name}", lambda: dr.write_json(name, brief, day))
     n_img = len(brief.get("image_prompts") or []) or 1
     need = f"{n_img} image{'s' if n_img != 1 else ''} (01, 02, ...)"

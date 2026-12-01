@@ -451,9 +451,44 @@
     // a researched brief first, then a Gemini detailed rewrite, then the quick draft; prefer one that has a visual plan
     const found = [];
     for (const [name, kind] of [[`brief-${fmt}.json`, "claude"], [`brief-detail-${fmt}.json`, "detail"], [`brief-draft-${fmt}.json`, "draft"]]) {
-      const b = (await readJsonByName(name, null, dayFolder)).data; if (b) found.push({ b, kind });
+      const b = (await readJsonByName(name, null, dayFolder)).data; if (b) found.push({ b, kind, name });
     }
     return found.find((x) => x.b.visual_plan) || found[0] || null;
+  }
+  // Owner edits: spoken script, scene prompts, titles and hooks. Saved back to the same brief file and flagged so Claude does not replace them.
+  function buildEditor(host, b, fmt, fileName) {
+    const lines = (t) => String(t).split("\n").map((x) => x.trim()).filter(Boolean);
+    const field = (label, value, rows) => {
+      const w = el("label", label, "sub"); w.style.display = "block"; w.style.marginTop = "12px";
+      const t = document.createElement("textarea"); t.value = value || ""; t.rows = rows || 3; t.style.cssText = "width:100%;display:block;margin-top:4px;font:inherit";
+      w.appendChild(t); host.appendChild(w); return t;
+    };
+    const seo = b.seo || {}, scenes = Array.isArray(b.scenes) ? b.scenes : [];
+    const titles = field("Title options (one per line)", (seo.title_options || []).join("\n"), 3);
+    const hooks = field("Hooks (one per line)", (b.hooks || []).join("\n"), 3);
+    const script = scenes.length ? null : field("Script", Array.isArray(b.narration) ? b.narration.join("\n\n") : b.narration || "", 8);
+    const sc = scenes.map((s, i) => ({ say: field(`Scene ${i + 1}: spoken line`, s.narration, 2), prompt: field(`Scene ${i + 1}: image prompt`, s.prompt, 6), avoid: field(`Scene ${i + 1}: avoid`, s.avoid, 1) }));
+    const th = b.thumbnail || {};
+    const thP = b.thumbnail && b.thumbnail.prompt ? field("Thumbnail prompt", th.prompt, 6) : null;
+    const thW = thP ? field("Thumbnail title words (1 to 3)", th.title_words, 1) : null;
+    const save = el("button", "Save my edits", "primary"); save.style.marginTop = "14px";
+    save.onclick = guard(async () => {
+      const out = JSON.parse(JSON.stringify(b));
+      out.seo = Object.assign({}, out.seo, { title_options: lines(titles.value) }); out.hooks = lines(hooks.value);
+      if (script) out.narration = script.value.trim();
+      if (scenes.length) {
+        out.scenes = scenes.map((s, i) => Object.assign({}, s, { narration: sc[i].say.value.trim(), prompt: sc[i].prompt.value.trim(), avoid: sc[i].avoid.value.trim() }));
+        out.narration = out.scenes.map((s) => s.narration).filter(Boolean).join("\n\n");
+        out.image_prompts = out.scenes.map((s) => withSize(s.prompt, fmt, "image"));
+      }
+      if (thP) { out.thumbnail = Object.assign({}, th, { prompt: thP.value.trim(), title_words: thW.value.trim() }); out.thumbnail_prompts = [withSize(out.thumbnail.prompt, fmt, "thumbnail")]; }
+      out.owner_edited = true;
+      let note = "";
+      if (out.visual_plan && window.StudioBrief) { try { const pr = window.StudioBrief.check(out, out.style || STYLE); if (pr.length) note = ` (check: ${pr[0]})`; } catch (e) { /* the check is advice only */ } }
+      await writeJsonByName(fileName, out, dayFolder);
+      msg("Saved your edits" + note); await loadBrief();
+    });
+    host.appendChild(save);
   }
   async function loadBrief() {
     const box = $("dayBrief"); box.textContent = "";
@@ -463,8 +498,13 @@
     let any = false;
     for (const fmt of ["short", "long"]) {
       const got = await readBrief(fmt); if (!got) continue; any = true;
-      const { b, kind } = got, seo = b.seo || {}, vp = b.visual_plan;
+      const { b, kind, name: briefName } = got, seo = b.seo || {}, vp = b.visual_plan;
       const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${String(b.style).replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
+      const editBtn = el("button", "Edit script and prompts", "quiet"); editBtn.style.marginBottom = "8px";
+      const editBox = el("div"); editBox.hidden = true;
+      editBtn.onclick = () => { editBox.hidden = !editBox.hidden; if (!editBox.hidden && !editBox.firstChild) buildEditor(editBox, b, fmt, briefName); };
+      box.appendChild(editBtn); box.appendChild(editBox);
+      if (b.owner_edited) box.appendChild(el("p", "You edited this. Claude will not overwrite your edits.", "field-note"));
       if (kind === "draft") box.appendChild(el("p", "Quick draft from Gemini. Claude replaces it with a researched version at its next run.", "field-note"));
       const [iw, ih] = SIZES[fmt].image, [tw, th] = SIZES[fmt].thumbnail;
       box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). A different shape gets cropped.`, "need"));
