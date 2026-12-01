@@ -9,7 +9,7 @@ import re
 from datetime import datetime
 
 DEFAULTS: dict = {
-    "replies": "default", "delete": "default", "voice": "record", "poll_minutes": 5,
+    "replies": "default", "delete": "default", "voice": "record", "visual_mode": "graphics", "poll_minutes": 5,
     "reminder_slot": "10:00", "reminder_hours_before": 5, "owner_email": "",
     "run_from": 6, "run_to": 22, "run_weekdays_only": False,
     "default_format": "short", "short_max_s": 60, "publish_time": "19:30", "category_id": "28",
@@ -20,6 +20,8 @@ CHOICES = {
     "delete": {"default", "automatic"},
     # record = owner records in the app; auto = free offline voice (Kokoro) made by the pipeline
     "voice": {"record", "auto"},
+    # graphics = motion graphics drawn from the script (no pictures needed); images = the owner's pictures with slow camera moves
+    "visual_mode": {"graphics", "images"},
     "poll_minutes": {1, 5, 15},
     "default_format": {"short", "long"},
 }

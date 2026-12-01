@@ -234,11 +234,14 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
       <div id="dayBrief"></div>
       <h3>Your resources</h3>
       <ul class="list" id="dayFiles"></ul>
-      <div><label for="dayUpload">Add images, voice or clips</label><input id="dayUpload" type="file" multiple accept="image/*,audio/*,video/*"></div>
+      <div id="dayUploadWrap"><label for="dayUpload">Add images, voice or clips</label><input id="dayUpload" type="file" multiple accept="image/*,audio/*,video/*"></div>
       <h3>Voice for this video</h3>
       <div class="seg" id="dayVoice" role="group" aria-label="Voice for this video"><button data-v="record" aria-pressed="true">My recording</button><button data-v="auto" aria-pressed="false">Automatic voice</button></div>
       <p class="field-note" id="dayVoiceNote"></p>
       <div id="voiceScript"></div>
+      <h3>Visuals for this video</h3>
+      <div class="seg" id="dayVisuals" role="group" aria-label="Visuals for this video"><button data-v="graphics" aria-pressed="true">Motion graphics</button><button data-v="images" aria-pressed="false">My pictures</button></div>
+      <p class="field-note" id="dayVisualsNote"></p>
       <div id="recBlock">
         <div class="actions"><button id="recStart">Start recording</button><button id="recStop" disabled>Stop and save</button></div>
         <p class="field-note" id="recState">Pauses and silence are trimmed and the level is evened out when the video is built.</p>
@@ -293,6 +296,7 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
       <div><label>Reply to comments</label><div class="seg" data-setting="replies"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
       <div><label>Remove Drive copies 30 days after upload</label><div class="seg" data-setting="delete"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
       <div><label>Narration</label><div class="seg" data-setting="voice"><button data-v="record">My voice</button><button data-v="auto">Free automatic voice</button></div></div>
+      <div><label>Visuals</label><div class="seg" data-setting="visual_mode"><button data-v="graphics">Motion graphics</button><button data-v="images">My pictures</button></div></div>
       <div><label>Refresh channel numbers every</label><div class="seg" data-setting="poll_minutes"><button data-v="1">1 min</button><button data-v="5">5 min</button><button data-v="15">15 min</button></div></div>
     </div>
 

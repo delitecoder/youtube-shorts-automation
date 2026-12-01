@@ -1,0 +1,12 @@
+{
+  "name": "ytauto-remotion-cards",
+  "private": true,
+  "description": "Remotion title and end cards for the content videos (Remotion licence: free for individuals and companies of up to 3 people)",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.548"
+  }
+}

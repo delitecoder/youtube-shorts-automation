@@ -201,3 +201,16 @@ what you'll learn (3 bullets), blank line, "Sources:", blank line, "Subscribe fo
 system-design breakdown every day.", last line 3–5 hashtags WITHOUT #Shorts (e.g. #SystemDesign
 #SoftwareEngineering #Backend). category_id "27". 10–15 tags incl. "system design",
 "system design interview", the system name.
+
+## Motion-graphics videos (default; `visual_mode: "graphics"`)
+When the day's visuals are "graphics" (see `content-status` / Settings), write NO picture prompts. Draw the content instead:
+- Set `"visual_mode": "graphics"` and one scene per spoken paragraph. Each scene has `narration` (one idea), `on_screen_text`
+  (2 to 4 words, a label not a sentence) and `graphic`: one of `question {question}`, `stat {value, label}` (value starts with a
+  plain number so it can count up), `diagram {nodes[2..5]}` (a flow: what goes where), `timeline {events[{label,text}]}`,
+  `comparison {left{title,items}, right{title,items}}`, `bullets {items}`, `code {code}`.
+- Teach with the picture: show the mechanism (a flow, a count, a before/after), do not repeat the narration as text. Use at least two
+  different graphic types; never the same type three scenes in a row. Concrete examples beat abstractions (a real-looking address, a
+  real step list). Open with a specific question or claim in the first 3 seconds, one idea per scene, a short recap at the end.
+- Keep text short: node and list items under 6 words, labels under 10. Never invent numbers or facts.
+- Length: the script must fit `short_word_budget` words from `content-context` (about 2.4 words per second).
+- No thumbnail prompt is needed: the thumbnail is made from the title words. `content-brief-save` checks all of this.

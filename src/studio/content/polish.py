@@ -39,13 +39,21 @@ def _dur(path: Path) -> float:
     return build.duration_seconds(path)
 
 
-def synth_voice(ctx, units: list[str], work: Path) -> tuple[Path, list[dict], str]:
+class NaturalVoiceUnavailable(RuntimeError):
+    """Google and Edge voices both failed. The robotic offline voice is never used unless the owner allows it."""
+
+
+def synth_voice(ctx, units: list[str], work: Path, allow_robotic: bool = False) -> tuple[Path, list[dict], str]:
     """Natural voice for each unit. Returns (voice wav, timings [{start, speech_end, end}], provider)."""
     from studio.audio import tts
     outdir = work / "tts"
     outdir.mkdir(parents=True, exist_ok=True)
-    s = dataclasses.replace(ctx.s, tts_provider="google", tts_fallbacks=("edge", "kokoro"))
-    clips, provider, _ = tts.synthesize_all(units, outdir, s, ctx.store, log=lambda m: None)
+    s = dataclasses.replace(ctx.s, tts_provider="google", tts_fallbacks=("edge", "kokoro") if allow_robotic else ("edge",))
+    try:
+        clips, provider, _ = tts.synthesize_all(units, outdir, s, ctx.store, log=lambda m: None)
+    except Exception as e:  # noqa: BLE001
+        raise NaturalVoiceUnavailable(f"the natural voice is unavailable ({str(e)[:160]}). Check the Google text-to-speech key, "
+                                      "or record your own voice in the app.") from e
     padded, timings, t = [], [], 0.0
     for i, c in enumerate(clips):
         speech = _dur(c)

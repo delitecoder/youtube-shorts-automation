@@ -291,6 +291,24 @@ html,body{margin:0;background:#0a0e20}
 """
 
 
+# Compact look for the content videos (storyboard "compact": true): smaller type so a phone shows a whole idea at once, a still
+# background (a moving one pulls the eye away from what is being explained), and captions well clear of YouTube's own controls.
+CSS_COMPACT = """
+.grid{display:none}
+.top{font-size:26px;top:70px}
+.head{top:190px;font-size:44px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.vis{left:70px;right:70px;top:300px;height:900px;display:flex;flex-direction:column;justify-content:center}
+.title h1{font-size:68px;margin:0}.kicker{font-size:36px}
+.bullets{margin:0}.bullets li{font-size:46px;margin:0 0 56px 0}
+.diagram{margin:0}.node{width:780px;padding:30px 20px;font-size:44px;border-width:4px}.arrow{height:78px}
+.stat{margin-top:0}.big{font-size:170px}.label{font-size:44px;line-height:1.25;max-width:800px;margin:26px auto 0}
+.compare{margin:0;gap:24px}.card{min-height:520px;padding:30px}.card h3{font-size:44px}.card li{font-size:36px;margin-bottom:26px}
+.timeline{margin:0}.ev{margin-bottom:34px}.ev b{font-size:46px}.ev p{font-size:36px}
+.question{margin-top:0}.question h1{font-size:62px}.ring{width:120px;height:120px;font-size:78px;line-height:120px;border-width:8px}
+.cap{top:1330px;font-size:46px;left:80px;right:80px;line-height:1.25}
+"""
+
+
 CSS_LONG = """
 #stage{width:1920px;height:1080px}
 .scene{width:1920px;height:1080px}
@@ -462,7 +480,7 @@ def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path
 
     css = CSS.replace("background:radial-gradient(1200px 900px at 20% 10%,#1d2a5c 0%,transparent 60%),"
                       "radial-gradient(900px 900px at 90% 80%,#3a1747 0%,transparent 60%),linear-gradient(#0a0e20,#151030);",
-                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + THREE_CSS
+                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + THREE_CSS
     doc = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>'
            f'<div id="stage" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" '
            f'data-width="{w_px}" data-height="{h_px}" data-fps="{FPS}">{"".join(body)}</div>'

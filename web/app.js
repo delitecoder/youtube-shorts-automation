@@ -215,11 +215,12 @@
       hasBrief = true;
       try { const j = JSON.parse(await (await fileBlob(b.id)).text()); wanted = Math.max(wanted, (j.image_prompts || []).length, (j.scenes || []).length); } catch (e) {}
     }
-    let dayVoice = ""; const dj = files.find((f) => f.name === "day.json");
-    if (dj) { try { dayVoice = JSON.parse(await (await fileBlob(dj.id)).text()).voice || ""; } catch (e) {} }
+    let dayVoice = "", dayCfg = {}; const dj = files.find((f) => f.name === "day.json");
+    if (dj) { try { dayCfg = JSON.parse(await (await fileBlob(dj.id)).text()); dayVoice = dayCfg.voice || ""; } catch (e) {} }
+    const graphicsMode = visualsOf(dayCfg) === "graphics";
     const voiceMode = dayVoice === "record" || dayVoice === "auto" ? dayVoice : settings.voice;
     const missing = [];
-    if (hasBrief && images < Math.max(wanted, 1)) missing.push(`${Math.max(wanted, 1) - images} more image${Math.max(wanted, 1) - images === 1 ? "" : "s"} (name them 01, 02, …)`);
+    if (hasBrief && !graphicsMode && images < Math.max(wanted, 1)) missing.push(`${Math.max(wanted, 1) - images} more image${Math.max(wanted, 1) - images === 1 ? "" : "s"} (name them 01, 02, …)`);
     if (hasBrief && !voice && voiceMode !== "auto") missing.push("your voice recording");
     return { hasBrief, images, wanted, voice, missing };
   }
@@ -401,7 +402,7 @@
     dayDate = r.date; dayFolder = await ensureFolder(r.date, folders.resource);
     dayMeta = { title: r.title || "", body: r.body || "", format: r.format || settings.default_format || "short" };
     $("dayPanel").hidden = false; $("dayTitle").textContent = `${r.title}, ${fmtD(r.date)}`; $("dayName").textContent = r.date;
-    await Promise.all([loadDayFiles(), loadBrief(), loadDayVoice()]);
+    await Promise.all([loadDayFiles(), loadBrief(), loadDayVoice(), loadDayVisuals()]);
     await renderDayNeeds();
     $("dayPanel").scrollIntoView({ behavior: "smooth" });
   }
@@ -515,6 +516,12 @@
     });
     card.appendChild(t); card.appendChild(est); card.appendChild(save); return card;
   }
+  function appendMore(box, b, seo, strs) {
+    const more = el("details", "", "more"); more.open = true; more.appendChild(el("summary", "Titles, hooks and script"));
+    const inner = el("div");
+    [["Title options", seo.title_options], ["Hooks", b.hooks], ["Script (read this when recording)", Array.isArray(b.narration) ? b.narration.join("\n\n") : b.narration]].forEach(([title, v]) => { const l = strs(v); if (l.length) inner.appendChild(copyBlock(title, l)); });
+    more.appendChild(inner); box.appendChild(more);
+  }
   async function loadBrief() {
     const box = $("dayBrief"); box.textContent = ""; const vs = $("voiceScript"); if (vs) vs.textContent = "";
     const files = await findInFolder("", dayFolder);
@@ -532,6 +539,16 @@
       box.appendChild(editBtn); box.appendChild(editBox);
       if (b.owner_edited) box.appendChild(el("p", "You edited this. Claude will not overwrite your edits.", "field-note"));
       if (kind === "draft") box.appendChild(el("p", "Quick draft from Gemini. Claude replaces it with a researched version at its next run.", "field-note"));
+      if (b.visual_mode === "graphics" || (Array.isArray(b.scenes) && b.scenes.some((x) => x.graphic) && !vp)) {
+        box.appendChild(el("p", "Motion graphics: Claude draws each scene from the script, so there are no pictures to make. Switch to My pictures above if you want to use your own.", "field-note"));
+        (b.scenes || []).forEach((sc, i) => {
+          const card = el("div", "", "scenecard"); card.appendChild(el("div", `Scene ${i + 1} of ${b.scenes.length}: ${sc.on_screen_text || ""}`, "title"));
+          if (sc.narration) card.appendChild(el("div", `Spoken: ${sc.narration}`, "sub"));
+          if (sc.graphic) card.appendChild(el("div", `Graphic: ${String(sc.graphic.type).replace(/_/g, " ")}`, "sub"));
+          box.appendChild(card);
+        });
+        appendMore(box, b, seo, strs); continue;
+      }
       const [iw, ih] = SIZES[fmt].image, [tw, th] = SIZES[fmt].thumbnail;
       box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). A different shape gets cropped.`, "need"));
       if (vp) {
@@ -583,10 +600,7 @@
         const btn = el("button", "Make prompts detailed", "primary"); btn.onclick = guard(() => detailPrompts(fmt, b)); btn.style.marginTop = "12px";
         box.appendChild(el("p", "These are short prompts. Gemini can plan the video's look and write a detailed prompt for every scene.", "field-note")); box.appendChild(btn);
       }
-      const more = el("details", "", "more"); more.open = true; more.appendChild(el("summary", "Titles, hooks and script"));
-      const inner = el("div");
-      [["Title options", seo.title_options], ["Hooks", b.hooks], ["Script (read this when recording)", Array.isArray(b.narration) ? b.narration.join("\n\n") : b.narration]].forEach(([title, v]) => { const l = strs(v); if (l.length) inner.appendChild(copyBlock(title, l)); });
-      more.appendChild(inner); box.appendChild(more);
+      appendMore(box, b, seo, strs);
     }
     if (!any) {
       box.appendChild(el("div", "Claude writes the researched plan and image prompts at its next hourly check. Want prompts right now?", "empty"));
@@ -649,6 +663,20 @@
     msg(warns.length ? "Uploaded, but check the image size." : "Uploaded to your Drive"); await loadDayFiles(); await renderDayNeeds();
   }
   // Voice for THIS video: stored in resource/<date>/day.json; beats the global Settings choice.
+  // Visuals: motion graphics drawn from the script (no pictures needed) or the owner's pictures. Saved in day.json like the voice.
+  const visualsOf = (d) => (d && (d.visuals === "graphics" || d.visuals === "images") ? d.visuals : (settings.visual_mode === "images" ? "images" : "graphics"));
+  function applyDayVisuals(mode) {
+    $("dayVisuals").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === mode)));
+    $("dayVisualsNote").textContent = mode === "graphics" ? "Claude draws animated graphics from the script. You don't need to make or upload any pictures." : "Make a picture for each scene from the prompts below and upload them as 01, 02, …";
+    $("dayUploadWrap").querySelector("label").textContent = mode === "graphics" ? "Add a voice file or a clip (pictures are optional)" : "Add images, voice or clips";
+  }
+  async function loadDayVisuals() { applyDayVisuals(visualsOf((await readJsonByName("day.json", {}, dayFolder)).data)); }
+  async function setDayVisuals(mode) {
+    const d = (await readJsonByName("day.json", {}, dayFolder)).data || {};
+    await writeJsonByName("day.json", Object.assign({}, d, { visuals: mode }), dayFolder);
+    applyDayVisuals(mode); await renderDayNeeds(); await loadBrief();
+    msg(mode === "graphics" ? "This video will use motion graphics." : "This video will use your pictures.");
+  }
   async function loadDayVoice() {
     const d = (await readJsonByName("day.json", {}, dayFolder)).data || {};
     const mode = d.voice === "record" || d.voice === "auto" ? d.voice : (settings.voice === "auto" ? "auto" : "record");
@@ -869,7 +897,7 @@
   // ---------- SETTINGS
   const DEFAULTS = { replies: "default", delete: "default", voice: "record", poll_minutes: 5,
     reminder_slot: "10:00", reminder_hours_before: 5, owner_email: "", run_from: 6, run_to: 22, run_weekdays_only: false,
-    default_format: "short", short_max_s: 60, publish_time: "19:30", category_id: "28", default_tags: "", description_footer: "" };
+    default_format: "short", visual_mode: "graphics", short_max_s: 60, publish_time: "19:30", category_id: "28", default_tags: "", description_footer: "" };
   const NUMERIC = new Set(["poll_minutes", "reminder_hours_before", "run_from", "run_to", "short_max_s"]);
   function fillHours() {
     ["sFrom", "sTo"].forEach((id) => {
@@ -965,6 +993,7 @@
   $("dayUpload").onchange = guard((e) => uploadDayFiles(Array.from(e.target.files)));
   $("recStart").onclick = guard(recStart);
   $("dayVoice").querySelectorAll("button").forEach((b) => (b.onclick = guard(() => setDayVoice(b.dataset.v))));
+  $("dayVisuals").querySelectorAll("button").forEach((b) => (b.onclick = guard(() => setDayVisuals(b.dataset.v))));
   $("recStop").onclick = guard(recStop);
   $("playerClose").onclick = () => { $("playerCard").hidden = true; $("player").pause(); };
   $("fSave").onclick = guard(saveFeedback);

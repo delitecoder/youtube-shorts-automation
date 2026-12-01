@@ -246,6 +246,9 @@ def finalize(brief: dict) -> dict:
     """Add the pixel size to every prompt and keep the old fields (image_prompts, thumbnail_prompts) in step with the cards."""
     out = add_size(brief)
     fmt = out.get("format", "short")
+    if out.get("visual_mode") == "graphics":                 # no pictures to prompt for: nothing to size or sync
+        out["image_prompts"], out["thumbnail_prompts"], out["background_prompts"] = [], [], []
+        return out
     if isinstance(out.get("scenes"), list) and out["scenes"]:
         scenes = []
         for sc in out["scenes"]:
@@ -283,9 +286,13 @@ def check_brief(brief: dict, today_style: str, previous_style: str | None = None
         problems.append(f"tags exceed {TAGS_MAX_CHARS} characters")
     if format_hint(brief) == "short" and "#Shorts" not in (seo.get("hashtags") or []):
         problems.append("Shorts need #Shorts in hashtags")
-    if len(brief.get("thumbnail_prompts") or []) < THUMB_MIN and not isinstance(brief.get("thumbnail"), dict):
+    graphics_mode = brief.get("visual_mode") == "graphics"     # drawn as motion graphics: no picture prompts needed
+    if not graphics_mode and len(brief.get("thumbnail_prompts") or []) < THUMB_MIN and not isinstance(brief.get("thumbnail"), dict):
         problems.append(f"need a thumbnail prompt")
-    if require_v3 or isinstance(brief.get("visual_plan"), dict):
+    if graphics_mode:
+        from studio.content import graphics
+        problems += graphics.problems(brief)
+    elif require_v3 or isinstance(brief.get("visual_plan"), dict):
         problems += check_v3(brief, today_style)
     nar = brief.get("narration")
     if nar is not None and not (isinstance(nar, str) or (isinstance(nar, list) and all(isinstance(x, str) for x in nar))):

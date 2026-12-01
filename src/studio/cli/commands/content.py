@@ -242,10 +242,22 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         if not f["name"].startswith("brief"):
             dr.download(f["id"], work / "src" / f["name"])
     images, audio = build.list_resources(work / "src")
-    if not images:
-        out({"ok": False, "error": "no images in the resource folder"})
-        return 2
     settings = st.load(dr.read_json("settings.json", {}))
+    day_cfg = dr.read_json("day.json", {}, day) or {}
+    mode = getattr(a, "visuals", None) or day_cfg.get("visuals") or settings["visual_mode"]
+    if mode == "images" and not images:
+        out({"ok": False, "error": "no images in the resource folder: upload pictures, or switch this video to Motion graphics"})
+        return 2
+    if mode == "graphics":
+        from studio.content import graphics
+        ok, why = graphics.available()
+        if not ok:
+            out({"ok": False, "error": why})
+            return 2
+        bad = graphics.problems(brief)
+        if bad:
+            out({"ok": False, "problems": bad, "error": "the brief has no usable graphics; the storywriter must add a graphic to every scene"})
+            return 2
     day_voice = (dr.read_json("day.json", {}, day) or {}).get("voice")      # this video's own choice beats the global setting
     units = polish.voice_units(brief)
     use_auto = day_voice == "auto" or (not audio and day_voice != "record" and settings["voice"] == "auto")
@@ -256,9 +268,9 @@ def cmd_content_build(ctx: Ctx, a) -> int:
             return 2
         try:
             voice, timings, provider = polish.synth_voice(ctx, units, work)
-        except Exception:  # noqa: BLE001 - last resort: the offline voice
-            _ensure_kokoro()
-            voice, timings, provider = polish.synth_voice(ctx, units, work)
+        except polish.NaturalVoiceUnavailable as e:                       # the robotic offline voice is not used unless the owner asks
+            out({"ok": False, "error": str(e)})
+            return 2
         used_auto = True
     elif audio:
         voice = build.clean_voice(audio[0], work / "voice_clean.wav")      # a recording the owner made always beats the global setting
@@ -273,18 +285,30 @@ def cmd_content_build(ctx: Ctx, a) -> int:
                                        f"(about {creative.word_budget(limit)} words) or raise the limit in Settings, then build again. Nothing was rendered."})
             return 2
     title = (brief.get("seo", {}).get("title_options") or [a.title or d])[0]
-    shape_warnings = build.image_shape_warnings(images, w, h)
-    motions = [creative.motion_for(sc, i) for i, sc in enumerate(creative.scene_cards(brief))] or None
-    in_sync = bool(timings) and len(timings) == len(images)               # one line per picture: each picture changes when its line starts
-    scene_seconds = [t["end"] - t["start"] for t in timings] if in_sync else None
-    cuts = list(__import__("itertools").accumulate(scene_seconds))[:-1] if scene_seconds else [build.duration_seconds(voice) * k / len(images) for k in range(1, len(images))]
-    ass = work / "captions.ass"
-    ass.write_text(polish.make_ass(units, timings, w, h, polish.title_words_for(brief, title)) if timings else "", encoding="utf-8")
-    fx, fx_sources = polish.sfx_mix(voice, cuts, work / "voice_fx.wav", RUNTIME_DIR / "library" / "sfx")
-    mixed = polish.normalize(fx, work / "voice_final.wav")
-    mp4 = build.build_video(images, work / f"{d}-{a.format}-{_slug(title)}.mp4", narration=mixed,
-                            width=w, height=h, motions=motions, scene_seconds=scene_seconds,
-                            captions_ass=ass if timings else None)
+    shape_warnings = [] if mode == "graphics" else build.image_shape_warnings(images, w, h)
+    thumb_words = polish.title_words_for(brief, title)
+    vdur = build.duration_seconds(voice)
+    if mode == "graphics":
+        cuts = [t["start"] for t in timings[1:]] if timings else []
+        fx, fx_sources = polish.sfx_mix(voice, cuts, work / "voice_fx.wav", RUNTIME_DIR / "library" / "sfx")
+        mixed = polish.normalize(fx, work / "voice_final.wav")
+        outp = work / f"{d}-{a.format}-{_slug(title)}.mp4"
+        r = graphics.render(brief, units, timings, mixed, work, w, h, title, thumb_words, a.format, outp)
+        mp4, engines, thumb = r["video"], r["engines"], r["thumbnail"]
+        motions = None
+    else:
+        engines = ["ffmpeg"]
+        motions = [creative.motion_for(sc, i) for i, sc in enumerate(creative.scene_cards(brief))] or None
+        in_sync = bool(timings) and len(timings) == len(images)               # one line per picture: each picture changes when its line starts
+        scene_seconds = [t["end"] - t["start"] for t in timings] if in_sync else None
+        cuts = list(__import__("itertools").accumulate(scene_seconds))[:-1] if scene_seconds else [vdur * k / len(images) for k in range(1, len(images))]
+        ass = work / "captions.ass"
+        ass.write_text(polish.make_ass(units, timings, w, h, thumb_words) if timings else "", encoding="utf-8")
+        fx, fx_sources = polish.sfx_mix(voice, cuts, work / "voice_fx.wav", RUNTIME_DIR / "library" / "sfx")
+        mixed = polish.normalize(fx, work / "voice_final.wav")
+        mp4 = build.build_video(images, work / f"{d}-{a.format}-{_slug(title)}.mp4", narration=mixed,
+                                width=w, height=h, motions=motions, scene_seconds=scene_seconds,
+                                captions_ass=ass if timings else None)
     dur, size = build.duration_seconds(mp4), build.video_size(mp4)
     if size != (w, h) or dur <= 0:
         out({"ok": False, "error": f"QC failed: size {size}, duration {dur:.1f}s"})
@@ -292,8 +316,9 @@ def cmd_content_build(ctx: Ctx, a) -> int:
     if a.format == "short" and dur > 180:
         out({"ok": False, "error": f"Short is {dur:.0f}s; YouTube Shorts must be 3 minutes or less"})
         return 2
-    thumb_pic = next((p for p in sorted((work / "src").iterdir()) if p.name.lower().startswith("thumb") and p.suffix.lower() in build.IMAGE_EXTS), images[0])
-    thumb = polish.make_thumbnail(thumb_pic, polish.title_words_for(brief, title), work / f"{d}-{a.format}-thumbnail.jpg", tuple(creative.SIZES[a.format]["thumbnail"]))
+    if mode != "graphics":
+        thumb_pic = next((p for p in sorted((work / "src").iterdir()) if p.name.lower().startswith("thumb") and p.suffix.lower() in build.IMAGE_EXTS), images[0])
+        thumb = polish.make_thumbnail(thumb_pic, thumb_words, work / f"{d}-{a.format}-thumbnail.jpg", tuple(creative.SIZES[a.format]["thumbnail"]))
 
     def upload_and_queue():
         f = dr.upload(mp4, dr.folder("videos"), "video/mp4")
@@ -314,7 +339,7 @@ def cmd_content_build(ctx: Ctx, a) -> int:
 
     vid = _write(ctx, f"upload {mp4.name} to videos/ and queue it", upload_and_queue)
     out({"ok": True, "video": mp4.name, "duration_s": round(dur, 1), "size": size, "drive_id": vid,
-         "voice": f"automatic ({provider})" if used_auto else "recorded (cleaned)", "effects": fx_sources, "captions": bool(timings),
+         "voice": f"automatic ({provider})" if used_auto else "recorded (cleaned)", "effects": fx_sources, "captions": bool(timings), "visuals": mode, "engines": engines,
          "thumbnail": thumb.name, "image_warnings": shape_warnings,
          "motions": motions or [],
          "dry_run": ctx.s.dry_run})
@@ -485,6 +510,7 @@ def register(sub) -> None:
     p.add_argument("--format", choices=("short", "long"), default="short")
     p.add_argument("--style", required=True); p.add_argument("--previous-style")
     p = sub.add_parser("content-build"); p.add_argument("--date"); p.add_argument("--title")
+    p.add_argument("--visuals", choices=("graphics", "images"))
     p.add_argument("--format", choices=("short", "long"), default="short")
     p = sub.add_parser("content-requests"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("content-request-update"); p.add_argument("--id", required=True)

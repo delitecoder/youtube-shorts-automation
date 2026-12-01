@@ -159,6 +159,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   check("content row appended to the sheet", sheet.some((r) => r[1] === "Caching" && r[0] === "2026-12-05"));
   const res = Object.values(files).find((f) => f.name === "resource");
   const day = add("2026-12-05", [res.id], "application/vnd.google-apps.folder");
+  add("day.json", [day.id], "application/json", JSON.stringify({ visuals: "images" }));     // this day uses the owner's pictures
   // the shape Claude really writes: narration as one block of text, a storyboard, prompts as lists
   add("brief-short.json", [day.id], "application/json", JSON.stringify({ format: "short", style: "pixel_art", seo: { title_options: ["Caching"] },
     hooks: ["Your app is slow for one reason."], narration: "Caches store copies. They make apps fast.",
@@ -168,6 +169,12 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForSelector("#dayPanel:not([hidden])");
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images"));
   check("day shows what is still needed", (await page.textContent("#dayNeeds")).includes("voice"));
+  await page.click('#dayVisuals [data-v="graphics"]');
+  await page.waitForFunction(() => !document.getElementById("dayNeeds").textContent.includes("image"));
+  check("Motion graphics removes the need for pictures and is saved in day.json", (await page.textContent("#dayVisualsNote")).includes("don't need") &&
+    JSON.parse(Object.values(files).find((f) => f.name === "day.json" && f.parents.includes(day.id)).body).visuals === "graphics");
+  await page.click('#dayVisuals [data-v="images"]');
+  await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images") && document.getElementById("dayBrief").textContent.includes("They make apps fast."));
   const briefText = await page.textContent("#dayBrief");
   check("an older brief still shows its image prompts, ONE thumbnail prompt and the script", ["pixel globe", "pixel phonebook", "thumb one", "Caches store copies. They make apps fast."].every((t) => briefText.includes(t)) && !briefText.includes("thumb two") && !briefText.includes("navy grid"));
   check("an older brief offers to make its prompts detailed", await page.isVisible("#dayBrief >> text=Make prompts detailed"));
@@ -214,6 +221,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.click('nav [data-tab="settings"]');
   await page.click('[data-setting="replies"] [data-v="automatic"]');
   await page.click('[data-setting="voice"] [data-v="auto"]');
+  await page.click('[data-setting="visual_mode"] [data-v="images"]');      // the older tests below use the owner's pictures
   await page.fill("#sSlot", "08:30"); await page.fill("#sHours", "3"); await page.fill("#sEmail", "owner@example.com");
   await page.selectOption("#sFrom", "9"); await page.selectOption("#sTo", "18");
   await page.click('[data-setting="run_weekdays_only"] [data-v="true"]');
@@ -243,6 +251,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   check("owner rules saved to Drive", (Object.values(files).find((f) => f.name === "owner_rules.md") || {}).body === "Keep Shorts under 50 seconds.");
   const st = JSON.parse(Object.values(files).find((f) => f.name === "settings.json").body);
   check("settings saved to Drive", st.replies === "automatic" && st.voice === "auto" && st.delete === "default");
+  check("the visuals choice is saved", st.visual_mode === "images");
   check("reminder, Claude window and video defaults saved", st.reminder_slot === "08:30" && st.reminder_hours_before === 3 && st.owner_email === "owner@example.com" &&
     st.run_from === 9 && st.run_to === 18 && st.run_weekdays_only === true && st.default_format === "long" && st.publish_time === "20:15" &&
     st.category_id === "27" && st.default_tags === "tech explained, cache" && st.description_footer === "Subscribe for more.");

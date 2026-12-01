@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-01 (motion graphics) — HyperFrames + Remotion, no pictures needed
+- **Visuals option:** per video (day panel) and default (Settings): Motion graphics or My pictures. In graphics mode the brief has one
+  `graphic` per scene (question, stat, diagram, timeline, comparison, bullets, code) drawn from the script; no picture prompts, uploads or
+  image checks. `content-build --visuals graphics|images`; images mode is unchanged.
+- **Renderers:** HyperFrames draws the scenes, captions and transitions (compact look: smaller type, still background, captions clear of
+  YouTube's buttons); Remotion (`renderer/remotion`, installs with `npm ci --prefix renderer/remotion`) draws the title card, end card and
+  thumbnail; ffmpeg joins them with the voice and effects. Remotion's licence is free for individuals and companies of up to 3 people.
+- **Natural voice only:** if Google and Edge voices fail the build stops with a clear message instead of using the robotic offline voice.
+- Viewer-behaviour notes used for the design: one idea per scene, a visual change every few seconds, short high-contrast captions in the
+  middle of the frame, still backgrounds so motion goes only where the explanation is, length around 35 to 50 s.
+
 ## 2026-12-01 (finished video) — natural voice, words on screen, effects, automatic thumbnail
 - **Natural voice:** `content-build` now uses Google Chirp 3 HD (en-IN), then Edge, then offline Kokoro, one clip per scene with a short
   pause, so each picture changes exactly when its line starts (`content/polish.py`).
