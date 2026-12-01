@@ -147,7 +147,16 @@
     retryBtn.onclick = () => guard(() => retryThumb(it));
     const prevBtn = S().el("button", "Preview & feedback", "quiet");
     prevBtn.onclick = () => guard(() => S().openPlayer(it));
-    [prevBtn, save, readyBtn, pubBtn, cancelBtn, retryBtn].forEach((b) => row.appendChild(b));
+    const delBtn = S().el("button", "Delete", "quiet");
+    delBtn.disabled = it.state === "publish_requested";
+    delBtn.title = it.state === "publish_requested" ? "Cancel the publish first" : "Move this video to the Drive trash";
+    delBtn.onclick = () => guard(async () => {
+      const onYT = it.youtube_id ? " The copy already on YouTube is not touched." : "";
+      if (!window.confirm(`Delete "${it.title || it.name}" from your Drive videos folder? It goes to the Drive trash and can be restored for 30 days.${onYT}`)) return;
+      await S().trashVideo(it, false);
+      await render();
+    });
+    [prevBtn, save, readyBtn, pubBtn, cancelBtn, retryBtn, delBtn].forEach((b) => row.appendChild(b));
     c.appendChild(row);
     return c;
   }

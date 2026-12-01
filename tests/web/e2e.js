@@ -353,6 +353,15 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await shot("4-channel");
   check("channel stats shown", (await page.textContent("#subs")) === "120");
 
+  // Delete from the dashboard (moves the video to the Drive trash)
+  add("2026-12-09-short-delete-me.mp4", [Object.values(files).find((f) => f.name === "videos").id], "video/mp4", "vid");
+  await page.click('nav [data-tab="videos"]');
+  await page.waitForFunction(() => document.getElementById("publishList").textContent.includes("delete-me"));
+  const delCard = page.locator("#publishList .sheet", { hasText: "delete-me" }).last();
+  await delCard.getByText("Delete", { exact: true }).click();
+  await page.waitForFunction(() => !document.getElementById("publishList").textContent.includes("delete-me"), null, { timeout: 8000 });
+  check("Delete moves the video to the Drive trash and it leaves the list", Object.values(files).some((f) => f.name.includes("delete-me") && f.trashed));
+
   // Sign out
   await page.click("#signout");
   await page.waitForSelector("#login:not([hidden])");
