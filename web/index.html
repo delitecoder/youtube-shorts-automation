@@ -252,7 +252,9 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
     <h1>Videos</h1>
     <div class="sheet" id="playerCard" hidden>
       <div class="item"><h2 id="playerTitle"></h2><button class="quiet" id="playerClose">Close</button></div>
-      <video id="player" controls playsinline></video>
+      <video id="player" controls playsinline preload="metadata"></video>
+      <p class="field-note" id="playerNote" role="status"></p>
+      <p class="field-note"><a id="playerDrive" href="#" target="_blank" rel="noopener">Open in Drive's own player</a> if the video does not play here.</p>
       <h3 style="margin-top:16px">How was it?</h3>
       <div class="seg" id="fRating" role="group" aria-label="Rating"><button data-v="5" aria-pressed="false">Keep this style</button><button data-v="3" aria-pressed="false">It's fine</button><button data-v="1" aria-pressed="false">Change it</button></div>
       <textarea id="fText" placeholder="What worked, what should change next time"></textarea>

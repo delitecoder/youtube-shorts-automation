@@ -692,14 +692,17 @@
     $("playerCard").hidden = false; $("playerTitle").textContent = item.title || item.name;
     const p = $("player"); if (p.dataset.blob) { URL.revokeObjectURL(p.dataset.blob); delete p.dataset.blob; }
     p.removeAttribute("src"); $("playerCard").scrollIntoView({ behavior: "smooth" });
+    const note = (t) => { $("playerNote").textContent = t; };
+    $("playerDrive").href = `https://drive.google.com/file/d/${encodeURIComponent(item.video_id)}/view`;
+    note("Loading the video…"); p.onplaying = () => note(""); p.onloadeddata = () => note("");
     const sw = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
     if (sw) {                                   // stream: playback starts at once and seeking works
       sw.postMessage({ type: "token", token });
       p.src = `drive-stream/${encodeURIComponent(item.video_id)}`; p.load();
-      p.onerror = () => { p.onerror = null; msg("Streaming did not work; downloading the video instead…"); downloadPlayer(item, p).catch((e) => msg(e.message)); };
+      p.onerror = () => { p.onerror = null; note("Streaming did not work. Downloading the whole video instead…"); downloadPlayer(item, p).catch((e) => note(`${e.message} You can still watch it in Drive with the link below.`)); };
       return;
     }
-    await downloadPlayer(item, p);
+    await downloadPlayer(item, p).catch((e) => note(`${e.message} You can still watch it in Drive with the link below.`));
   }
   async function downloadPlayer(item, p) {
     const r = await fetch(`${DRIVE}/files/${item.video_id}?alt=media`, { headers: { Authorization: "Bearer " + token } });
@@ -707,9 +710,9 @@
     const total = Number(r.headers.get("Content-Length") || 0), chunks = []; let got = 0;
     const reader = r.body && r.body.getReader ? r.body.getReader() : null;
     if (!reader) chunks.push(await r.blob());
-    else for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; if (total) msg(`Loading video… ${Math.round(100 * got / total)}%`); }
+    else for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; if (total) $("playerNote").textContent = `Downloading the video… ${Math.round(100 * got / total)}%`; }
     const url = URL.createObjectURL(new Blob(chunks, { type: "video/mp4" }));    // Drive can label it octet-stream, which will not play
-    p.dataset.blob = url; p.src = url; p.load(); $("toast").hidden = true;
+    p.dataset.blob = url; p.src = url; p.load(); $("playerNote").textContent = "";
   }
   async function saveFeedback() {
     if (!playing) return msg("Open a video first.");
