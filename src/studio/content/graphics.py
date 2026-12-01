@@ -27,7 +27,8 @@ ALLOWED = ("title", "bullets", "code", "diagram", "stat", "comparison", "timelin
 def problems(brief: dict) -> list[str]:
     """Checks for a brief that will be drawn as motion graphics: every scene has a graphic with the fields its type needs."""
     out: list[str] = []
-    scenes = [s for s in (brief.get("scenes") or []) if isinstance(s, dict)]
+    from studio.content import creative
+    scenes = creative.beats_of(brief)
     if not scenes:
         return ["scenes are missing: write one scene per spoken line, each with a graphic"]
     for i, sc in enumerate(scenes, 1):
@@ -54,7 +55,8 @@ def _label(sc: dict, g: dict) -> str:
 
 def storyboard_from_brief(brief: dict, units: list[str], fmt: str, title: str) -> dict:
     """The brief's scenes as a studio storyboard that the HyperFrames renderer understands. One graphic per spoken line."""
-    scenes_in = [s for s in (brief.get("scenes") or []) if isinstance(s, dict)]
+    from studio.content import creative
+    scenes_in = creative.beats_of(brief)
     scenes = []
     for i, text in enumerate(units):
         sc = scenes_in[i] if i < len(scenes_in) else {}
@@ -62,7 +64,10 @@ def storyboard_from_brief(brief: dict, units: list[str], fmt: str, title: str) -
         if g.get("type") not in ALLOWED or not all(g.get(k) for k in sb_mod.VISUAL_TYPES.get(g.get("type"), {"x"})):
             sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
             g = {"type": "bullets", "items": [s[:60] for s in sentences[:3]]} if len(sentences) > 1 else {"type": "title", "headline": text[:70]}
-        scenes.append({"narration": text, "on_screen_text": _label(sc, g), "transition": "fade", "visual": g})
+        scene = {"narration": text, "on_screen_text": _label(sc, g), "transition": "fade", "visual": g}
+        if sc.get("chapter"):
+            scene["chapter"] = str(sc["chapter"])              # starts a YouTube chapter (and a chapter card in the long format)
+        scenes.append(scene)
     return {"video_id": "CONTENT-" + re.sub(r"\W+", "", title)[:20].upper(), "format": fmt, "topic": title, "scenes": scenes,
             "series_label": BRAND, "compact": True, "palette": "paper", "style": {"captions": "underline"}}
 
@@ -108,16 +113,21 @@ def render(brief: dict, units: list[str], timings: list[dict], voice: Path, work
     engines = ["hyperframes"]
     parts = [body]
     thumb = gw / "thumbnail.jpg"
+    from studio.editorial.storyboard import chapters as _chapters
+    chs = _chapters(sb, tm)
+    chip = str((brief.get("thumbnail") or {}).get("chip") or "")
+    intro_s = INTRO_S if remotion_available() else 0.0
+    chs = [(t if i == 0 else t + intro_s, name) for i, (t, name) in enumerate(chs)]      # the title card comes first, so later chapters start later
     if remotion_available():
         intro = _remotion("intro", title_words or title, "", w, h, gw / "intro_raw.mp4", INTRO_S)
         outro = _remotion("outro", "FOLLOW FOR MORE", "A new explainer every day", w, h, gw / "outro_raw.mp4", OUTRO_S)
-        _remotion("thumb", title_words or title, "", *_thumb_size(fmt), thumb, 1, still_frame=25)
+        _remotion("thumb", title_words or title, chip, *_thumb_size(fmt), thumb, 1, still_frame=25)
         engines.append("remotion")
         parts = [_with_silence(intro, gw / "intro.mp4"), body, _with_silence(outro, gw / "outro.mp4")]
     else:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.0", "-i", str(body), "-frames:v", "1", str(thumb)], check=True)
     _join(parts, out)
-    return {"video": out, "thumbnail": thumb, "engines": engines + ["ffmpeg"]}
+    return {"video": out, "thumbnail": thumb, "engines": engines + ["ffmpeg"], "chapters": chs}
 
 
 def _thumb_size(fmt: str) -> tuple[int, int]:

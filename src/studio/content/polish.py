@@ -23,6 +23,8 @@ FONT_FILES = ("/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf", "/usr/share
 
 def voice_units(brief: dict) -> list[str]:
     """The lines to speak, one per scene: the scene cards if the paragraph count matches, else the paragraphs of the script."""
+    if any(isinstance(sc, dict) and sc.get("beats") for sc in (brief.get("scenes") or [])):
+        return [str(b.get("narration") or "").strip() for b in creative.beats_of(brief) if str(b.get("narration") or "").strip()]
     scenes = [str(s.get("narration") or "").strip() for s in (brief.get("scenes") or []) if isinstance(s, dict)]
     n = brief.get("narration")
     text = "\n\n".join(n) if isinstance(n, list) else str(n or "")
@@ -52,8 +54,8 @@ def synth_voice(ctx, units: list[str], work: Path, allow_robotic: bool = False) 
     try:
         clips, provider, _ = tts.synthesize_all(units, outdir, s, ctx.store, log=lambda m: None)
     except Exception as e:  # noqa: BLE001
-        raise NaturalVoiceUnavailable(f"the natural voice is unavailable ({str(e)[:160]}). Check the Google text-to-speech key, "
-                                      "or record your own voice in the app.") from e
+        raise NaturalVoiceUnavailable(f"the natural voice is unavailable ({str(e)[:200]}). If this mentions a key, check the Google text-to-speech key; "
+                                      "if it mentions a quota or 429, wait a minute and build again; or record your own voice in the app.") from e
     padded, timings, t = [], [], 0.0
     for i, c in enumerate(clips):
         speech = _dur(c)

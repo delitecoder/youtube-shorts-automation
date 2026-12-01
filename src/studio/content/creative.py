@@ -57,6 +57,24 @@ def length_problem(brief: dict, max_seconds: int) -> str:
     return f"the script is {words} words, about {round(words / WORDS_PER_SECOND)} s; the limit is {max_seconds} s ({budget} words). Cut {words - budget} words."
 
 
+def beats_of(brief: dict) -> list[dict]:
+    """The spoken beats of a motion-graphics brief, in order. A long video has scenes (chapters) that each hold beats
+    (one or two spoken lines with their own graphic); a short one has one beat per scene. The first beat of a scene carries its chapter."""
+    out: list[dict] = []
+    for sc in brief.get("scenes") or []:
+        if not isinstance(sc, dict):
+            continue
+        beats = [b for b in (sc.get("beats") or []) if isinstance(b, dict)]
+        if not beats:
+            beats = [sc]
+        for i, b in enumerate(beats):
+            item = dict(b)
+            if i == 0 and sc.get("chapter"):
+                item["chapter"] = sc["chapter"]
+            out.append(item)
+    return out
+
+
 def narration_lines(brief: dict) -> list[str]:
     """The spoken lines of a brief, whatever shape the writer used: a list of lines, one block of text,
     or scene dialogue in the storyboard. Always returns a clean list of non-empty strings."""

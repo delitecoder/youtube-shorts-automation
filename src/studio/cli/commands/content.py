@@ -159,9 +159,10 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
         need += " and your voice recording"
     from studio.content import feedback as fb
     _write(ctx, "learnings applied", lambda: dr.write_json("learnings.json", fb.mark_applied(dr.read_json("learnings.json", []))))
-    text = f"Script ready for {_day(a)} ({brief['format']}): please upload {need} in Plan."
+    text = (f"Script ready for {_day(a)} ({brief['format']}): motion graphics, nothing to upload. Claude builds the video at its next run."
+            if brief.get("visual_mode") == "graphics" else f"Script ready for {_day(a)} ({brief['format']}): please upload {need} in Plan.")
     _write(ctx, "notify owner: resources needed", lambda: _notify(dr, text))
-    out({"ok": True, "saved": f"resource/{_day(a)}/{name}", "asked_owner_for": need})
+    out({"ok": True, "saved": f"resource/{_day(a)}/{name}", "asked_owner_for": "nothing (motion graphics)" if brief.get("visual_mode") == "graphics" else need})
     return 0
 
 
@@ -295,9 +296,11 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         outp = work / f"{d}-{a.format}-{_slug(title)}.mp4"
         r = graphics.render(brief, units, timings, mixed, work, w, h, title, thumb_words, a.format, outp)
         mp4, engines, thumb = r["video"], r["engines"], r["thumbnail"]
+        chapters = r.get("chapters") or []
         motions = None
     else:
         engines = ["ffmpeg"]
+        chapters = []
         motions = [creative.motion_for(sc, i) for i, sc in enumerate(creative.scene_cards(brief))] or None
         in_sync = bool(timings) and len(timings) == len(images)               # one line per picture: each picture changes when its line starts
         scene_seconds = [t["end"] - t["start"] for t in timings] if in_sync else None
@@ -327,7 +330,8 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         seo = brief.get("seo", {})
         q.setdefault("items", {})[f["id"]] = {
             "video_id": f["id"], "name": f["name"], "title": title[:100],
-            "description": (seo.get("description", "") + ("\n\n" + settings["description_footer"] if settings["description_footer"].strip() else "")),
+            "description": (seo.get("description", "") + (_chapter_text(seo.get("description", ""), chapters))
+                            + ("\n\n" + settings["description_footer"] if settings["description_footer"].strip() else "")),
             "tags": _merge_tags(list(seo.get("tags", [])) + [t.lstrip("#") for t in seo.get("hashtags", [])], settings["default_tags"]),
             "category_id": settings["category_id"],
             "thumbnail_id": tf["id"], "publish_at": "", "state": "draft",
@@ -339,11 +343,21 @@ def cmd_content_build(ctx: Ctx, a) -> int:
 
     vid = _write(ctx, f"upload {mp4.name} to videos/ and queue it", upload_and_queue)
     out({"ok": True, "video": mp4.name, "duration_s": round(dur, 1), "size": size, "drive_id": vid,
-         "voice": f"automatic ({provider})" if used_auto else "recorded (cleaned)", "effects": fx_sources, "captions": bool(timings), "visuals": mode, "engines": engines,
+         "voice": f"automatic ({provider})" if used_auto else "recorded (cleaned)", "effects": fx_sources, "captions": bool(timings), "visuals": mode, "engines": engines, "chapters": [(round(t, 1), n) for t, n in chapters],
          "thumbnail": thumb.name, "image_warnings": shape_warnings,
          "motions": motions or [],
          "dry_run": ctx.s.dry_run})
     return 0
+
+
+def _chapter_text(description: str, chapters: list) -> str:
+    """YouTube chapters for a long video, added to the description once: the first at 0:00, at least three, each at least 10 s long."""
+    from studio.editorial.storyboard import chapter_block
+    if len(chapters) < 3 or re.search(r"(?m)^0:00 ", description or ""):
+        return ""
+    if any(b[0] - a[0] < 10 for a, b in zip(chapters, chapters[1:])):
+        return ""
+    return "\n\nChapters:\n" + chapter_block(chapters)
 
 
 def _merge_tags(tags: list[str], default_tags: str) -> list[str]:

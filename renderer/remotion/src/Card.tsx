@@ -25,12 +25,16 @@ const Words: React.FC<{ text: string; size: number; delay?: number }> = ({ text,
 export const Card: React.FC<CardProps> = ({ kind, title, subtitle, width, height, brand }) => {
   const f = useCurrentFrame();
   const vertical = height > width;
-  const size = Math.round((vertical ? width : height) * (kind === "thumb" ? 0.125 : 0.105));
+  const size = Math.round((vertical ? width : height) * (kind === "thumb" ? (vertical ? 0.125 : 0.2) : 0.105));
   const bar = interpolate(f, [8, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
   const tag = interpolate(f, [0, 14], [0, 1], { extrapolateRight: "clamp" });
   return (
     <AbsoluteFill style={{ background: `radial-gradient(1000px 900px at 15% 8%, #f7e8dc 0%, transparent 62%), radial-gradient(900px 900px at 92% 92%, #f4dccf 0%, transparent 62%), ${PAPER}`, justifyContent: "center", alignItems: "center" }}>
       <div style={{ position: "absolute", top: height * 0.08, fontFamily: "Inter, sans-serif", fontWeight: 800, letterSpacing: 6, color: PINK, fontSize: size * 0.32, opacity: tag }}>{brand}</div>
+      {kind === "thumb" && subtitle ? (
+        <div style={{ position: "absolute", bottom: height * 0.12, fontFamily: "'DejaVu Sans Mono', monospace", fontWeight: 700, fontSize: size * 0.42, color: INK,
+          background: "#fff", padding: `${size * 0.12}px ${size * 0.3}px`, borderRadius: size * 0.2, border: `4px solid ${ORANGE}`, boxShadow: "0 12px 30px rgba(60,40,20,.15)" }}>{subtitle}</div>
+      ) : null}
       {kind === "outro" ? (
         <div style={{ textAlign: "center" }}>
           <Words text={title || "FOLLOW FOR MORE"} size={size} />

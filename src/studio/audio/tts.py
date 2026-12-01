@@ -38,15 +38,25 @@ class ProviderUnavailable(RuntimeError):
 
 
 class TTSBudget:
+    """Monthly character counter kept in the control sheet. The count is read once per run and written back in batches (every 15 s and at the
+    end), because one read and one write per clip exceeds the Sheets quota (60 per minute) on a long video."""
+
+    FLUSH_EVERY_S = 15.0
+
     def __init__(self, store, monthly_limit: int, sku: str = ""):
         self.store, self.limit, self.sku = store, monthly_limit, sku
+        self._used: int | None = None
+        self._dirty = False
+        self._last = 0.0
 
     @property
     def key(self) -> str:                 # one counter per free-tier SKU (Chirp 3 HD / WaveNet)
         return f"tts_chars_{self.sku + '_' if self.sku else ''}{utcnow():%Y-%m}"
 
     def used(self) -> int:
-        return int(self.store.get_config(self.key, "0") or 0)
+        if self._used is None:
+            self._used = int(self.store.get_config(self.key, "0") or 0)
+        return self._used
 
     def check(self, n: int) -> None:
         used = self.used()
@@ -54,8 +64,19 @@ class TTSBudget:
             raise BudgetExceeded(f"TTS budget: {used}+{n} > {self.limit} chars this month")
 
     def reserve(self, n: int) -> None:
+        import time
         self.check(n)
-        self.store.set_config(self.key, str(self.used() + n))
+        self._used = self.used() + n
+        self._dirty = True
+        if time.monotonic() - self._last >= self.FLUSH_EVERY_S:
+            self.flush()
+
+    def flush(self) -> None:
+        import time
+        if self._dirty and self._used is not None:
+            self.store.set_config(self.key, str(self._used))
+            self._dirty = False
+            self._last = time.monotonic()
 
 
 class GoogleTTS:
@@ -272,6 +293,7 @@ def synthesize_all(texts: list[str], outdir: Path, settings, store, log=print) -
     order = [settings.tts_provider] + [p for p in settings.tts_fallbacks if p != settings.tts_provider]
     reasons: list[str] = []
     for name in order:
+        prov = None
         try:
             prov = build_provider(name, settings, store)
             cached = [_cache_path(outdir, prov, name, t) for t in texts]
@@ -296,6 +318,13 @@ def synthesize_all(texts: list[str], outdir: Path, settings, store, log=print) -
                 subprocess.SubprocessError) as e:
             reasons.append(f"{name}: {str(e)[:200]}")
             log(f"TTS provider {name} failed, trying next: {str(e)[:200]}")
+        finally:
+            budget = getattr(prov, "budget", None)
+            if budget is not None:
+                try:
+                    budget.flush()                     # write the counter back once, even after a failure
+                except Exception:  # noqa: BLE001 - a quota hiccup must not lose the finished voice
+                    pass
     raise RuntimeError("all TTS providers failed: " + " | ".join(reasons))
 
 
