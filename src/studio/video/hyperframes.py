@@ -121,6 +121,8 @@ CSS_PAPER = """
 .vs{box-shadow:0 6px 18px rgba(60,40,20,.2)}
 .cap{color:#1d1d22;text-shadow:0 0 8px rgba(248,244,237,.95),0 0 3px rgba(248,244,237,.95)}
 .progress,#prog{opacity:.9}
+.grid{display:none}
+.chapcard{background:#f6f0e7}.chapcard h2{color:#1d1d22}.chapcard small{color:#7a7a84}
 """
 
 
@@ -330,6 +332,25 @@ CSS_COMPACT = """
 """
 
 
+# Compact look for the long (1920x1080) content videos: everything centred and large enough for a wide frame, calm and uncluttered.
+CSS_COMPACT_LONG = """
+.grid{display:none}
+.top{font-size:24px;top:40px}
+.head{left:140px;right:140px;top:96px;font-size:40px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.vis{left:180px;right:180px;top:190px;height:690px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+.title{text-align:center}.title h1{font-size:84px;margin:0;line-height:1.12}.kicker{font-size:40px;margin-top:22px}
+.bar{width:360px;margin:34px auto 0}
+.bullets{margin:0;text-align:left}.bullets li{font-size:54px;margin:0 0 40px 0}
+.diagram{margin:0}.node{min-width:340px;max-width:520px;font-size:46px;padding:34px 30px;border-width:4px}.arrow{width:120px}
+.stat{margin-top:0}.big{font-size:200px}.label{font-size:48px;max-width:1200px;margin:24px auto 0}
+.compare{margin:0;gap:80px;width:1200px}.card{min-height:400px;padding:34px}.card h3{font-size:50px}.card li{font-size:40px;margin-bottom:24px}
+.timeline{margin:0;text-align:left;min-width:900px}.timeline .line{height:520px}.ev{margin-bottom:44px}.ev b{font-size:52px}.ev p{font-size:40px}
+.question{margin-top:0}.question h1{font-size:70px}.ring{width:130px;height:130px;font-size:84px;line-height:130px}
+.code{font-size:48px;margin:0}
+.cap{top:925px;font-size:46px;left:200px;right:200px;line-height:1.25}
+"""
+
+
 CSS_LONG = """
 #stage{width:1920px;height:1080px}
 .scene{width:1920px;height:1080px}
@@ -501,7 +522,7 @@ def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path
 
     css = CSS.replace("background:radial-gradient(1200px 900px at 20% 10%,#1d2a5c 0%,transparent 60%),"
                       "radial-gradient(900px 900px at 90% 80%,#3a1747 0%,transparent 60%),linear-gradient(#0a0e20,#151030);",
-                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + (CSS_PAPER if pal.get("light") else "") + THREE_CSS
+                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + (CSS_COMPACT_LONG if storyboard.get("compact") and long_ else "") + (CSS_PAPER if pal.get("light") else "") + THREE_CSS
     doc = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>'
            f'<div id="stage" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" '
            f'data-width="{w_px}" data-height="{h_px}" data-fps="{FPS}">{"".join(body)}</div>'

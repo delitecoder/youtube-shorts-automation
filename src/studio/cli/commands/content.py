@@ -324,6 +324,8 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         thumb = polish.make_thumbnail(thumb_pic, thumb_words, work / f"{d}-{a.format}-thumbnail.jpg", tuple(creative.SIZES[a.format]["thumbnail"]))
 
     def upload_and_queue():
+        nonlocal dr
+        dr = _drive(ctx)                  # a long render takes many minutes: the old Drive connection is closed by then
         f = dr.upload(mp4, dr.folder("videos"), "video/mp4")
         tf = dr.upload(thumb, dr.folder("thumbnails"), "image/jpeg")
         q = dr.read_json("queue.json", {"items": {}})

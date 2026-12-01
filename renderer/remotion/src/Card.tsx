@@ -29,10 +29,10 @@ export const Card: React.FC<CardProps> = ({ kind, title, subtitle, width, height
   const bar = interpolate(f, [8, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
   const tag = interpolate(f, [0, 14], [0, 1], { extrapolateRight: "clamp" });
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(1000px 900px at 15% 8%, #f7e8dc 0%, transparent 62%), radial-gradient(900px 900px at 92% 92%, #f4dccf 0%, transparent 62%), ${PAPER}`, justifyContent: "center", alignItems: "center" }}>
+    <AbsoluteFill style={{ paddingBottom: kind === "thumb" && subtitle ? height * 0.12 : 0, background: `radial-gradient(1000px 900px at 15% 8%, #f7e8dc 0%, transparent 62%), radial-gradient(900px 900px at 92% 92%, #f4dccf 0%, transparent 62%), ${PAPER}`, justifyContent: "center", alignItems: "center" }}>
       <div style={{ position: "absolute", top: height * 0.08, fontFamily: "Inter, sans-serif", fontWeight: 800, letterSpacing: 6, color: PINK, fontSize: size * 0.32, opacity: tag }}>{brand}</div>
       {kind === "thumb" && subtitle ? (
-        <div style={{ position: "absolute", bottom: height * 0.12, fontFamily: "'DejaVu Sans Mono', monospace", fontWeight: 700, fontSize: size * 0.42, color: INK,
+        <div style={{ position: "absolute", bottom: height * 0.07, fontFamily: "'DejaVu Sans Mono', monospace", fontWeight: 700, fontSize: size * 0.42, color: INK,
           background: "#fff", padding: `${size * 0.12}px ${size * 0.3}px`, borderRadius: size * 0.2, border: `4px solid ${ORANGE}`, boxShadow: "0 12px 30px rgba(60,40,20,.15)" }}>{subtitle}</div>
       ) : null}
       {kind === "outro" ? (
@@ -43,7 +43,7 @@ export const Card: React.FC<CardProps> = ({ kind, title, subtitle, width, height
       ) : (
         <Words text={title} size={size} />
       )}
-      <div style={{ position: "absolute", top: height * 0.5 + size * (kind === "thumb" ? 2.2 : 1.6), width: width * 0.34, height: 10, borderRadius: 5, background: ORANGE, transform: `scaleX(${bar})`, transformOrigin: "left" }} />
+      {kind === "thumb" ? null : <div style={{ position: "absolute", top: height * 0.5 + size * 1.6, width: width * 0.34, height: 10, borderRadius: 5, background: ORANGE, transform: `scaleX(${bar})`, transformOrigin: "left" }} />}
     </AbsoluteFill>
   );
 };

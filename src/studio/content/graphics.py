@@ -121,7 +121,7 @@ def render(brief: dict, units: list[str], timings: list[dict], voice: Path, work
     if remotion_available():
         intro = _remotion("intro", title_words or title, "", w, h, gw / "intro_raw.mp4", INTRO_S)
         outro = _remotion("outro", "FOLLOW FOR MORE", "A new explainer every day", w, h, gw / "outro_raw.mp4", OUTRO_S)
-        _remotion("thumb", title_words or title, chip, *_thumb_size(fmt), thumb, 1, still_frame=25)
+        _remotion("thumb", title_words or title, chip, *_thumb_size(fmt), thumb, 2, still_frame=55)
         engines.append("remotion")
         parts = [_with_silence(intro, gw / "intro.mp4"), body, _with_silence(outro, gw / "outro.mp4")]
     else:
