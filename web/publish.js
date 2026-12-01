@@ -113,6 +113,12 @@
     c.appendChild(field("Description", desc));
     c.appendChild(field("Tags (comma separated)", tags));
     c.appendChild(field("Publish at (your time)", when));
+    if (it.thumbnail_id) {                       // show the thumbnail that is set (fetched with the owner's own token)
+      const img = S().el("img"); img.alt = "Thumbnail for " + (it.title || it.name); img.style.cssText = "max-width:160px;border-radius:10px;display:block;margin:6px 0";
+      fetch(`${S().DRIVE}/files/${it.thumbnail_id}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } })
+        .then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { img.src = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })); }).catch(() => img.remove());
+      c.appendChild(img);
+    }
     c.appendChild(field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput));
     c.appendChild(thumbMaker(it, editable));
 

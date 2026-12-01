@@ -20,7 +20,7 @@ MOTIONS = ("zoom_in", "pan_right", "zoom_out", "pan_left")
 def list_resources(folder: Path) -> tuple[list[Path], list[Path]]:
     """(images sorted by name, audio files sorted by name) in a resource/<date> folder."""
     files = sorted(p for p in folder.iterdir() if p.is_file())
-    images = [p for p in files if p.suffix.lower() in IMAGE_EXTS]
+    images = [p for p in files if p.suffix.lower() in IMAGE_EXTS and not p.name.lower().startswith("thumb")]
     audio = [p for p in files if p.suffix.lower() in AUDIO_EXTS]
     return images, audio
 
@@ -54,7 +54,8 @@ def _pick_motion(motions: list[str] | None, i: int) -> str:
 
 def build_video(images: list[Path], out: Path, narration: Path | None = None,
                 seconds_per_image: float = 4.0, width: int = 1920, height: int = 1080,
-                transition: float = 0.5, motions: list[str] | None = None) -> Path:
+                transition: float = 0.5, motions: list[str] | None = None,
+                scene_seconds: list[float] | None = None, captions_ass: Path | None = None) -> Path:
     if not images:
         raise ValueError("no images: add at least one image to the resource folder")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -64,26 +65,37 @@ def build_video(images: list[Path], out: Path, narration: Path | None = None,
         length = scene_length(n, total, transition if n > 1 else 0.0)
     else:
         length = seconds_per_image
-    if n > 1 and length <= transition + 0.2:
-        transition = max(0.0, length / 3)
-    frames = max(int(round(length * FPS)), 2)
+    if scene_seconds is not None and len(scene_seconds) == n and n > 1:
+        # each picture changes exactly when its line starts: scene i is shown for its own length plus the cross-fade into the next
+        transition = min(transition, max(0.1, min(scene_seconds) / 3))
+        lengths = [scene_seconds[i] + (transition if i < n - 1 else 0.0) for i in range(n)]
+    else:
+        if n > 1 and length <= transition + 0.2:
+            transition = max(0.0, length / 3)
+        lengths = [length] * n
     cmd = ["ffmpeg", "-v", "error", "-y"]
-    for img in images:
-        cmd += ["-loop", "1", "-t", f"{length:.3f}", "-i", str(img)]
+    for img, ln in zip(images, lengths):
+        cmd += ["-loop", "1", "-t", f"{ln:.3f}", "-i", str(img)]
     if narration is not None:
         cmd += ["-i", str(narration)]
     # oversample 1.25x before zoompan so motion stays smooth, then crop to cover the frame
     sw, sh = int(width * 1.25) // 2 * 2, int(height * 1.25) // 2 * 2
     parts = []
     for i in range(n):
+        frames = max(int(round(lengths[i] * FPS)), 2)
         parts.append(f"[{i}:v]scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},setsar=1,"
                      f"{_motion(_pick_motion(motions, i), frames, width, height)},"
-                     f"trim=duration={length:.3f},setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
+                     f"trim=duration={lengths[i]:.3f},setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
     last = "s0"
+    offset = 0.0
     for i in range(1, n):
-        offset = i * (length - transition)
+        offset += lengths[i - 1] - transition
         parts.append(f"[{last}][s{i}]xfade=transition=fade:duration={transition:.3f}:offset={offset:.3f}[x{i}]")
         last = f"x{i}"
+    if captions_ass is not None:
+        esc = str(captions_ass).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+        parts.append(f"[{last}]ass='{esc}'[vout]")
+        last = "vout"
     cmd += ["-filter_complex", ";".join(parts), "-map", f"[{last}]"]
     if narration is not None:
         cmd += ["-map", f"{n}:a", "-c:a", "aac", "-b:a", "192k", "-shortest"]

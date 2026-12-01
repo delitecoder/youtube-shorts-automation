@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-01 (finished video) — natural voice, words on screen, effects, automatic thumbnail
+- **Natural voice:** `content-build` now uses Google Chirp 3 HD (en-IN), then Edge, then offline Kokoro, one clip per scene with a short
+  pause, so each picture changes exactly when its line starts (`content/polish.py`).
+- **Words on screen:** karaoke captions (spoken word lit) and a title chip, burned in with ffmpeg/libass, placed clear of YouTube's buttons.
+- **Effects:** a soft whoosh at each scene change and a pop at the start, from the owner's Earshot library when `runtime/library/sfx`
+  has a manifest (synced from Drive `References/SFX`), otherwise generated; sound is levelled to about -14 LUFS.
+- **Thumbnail:** made automatically (the owner's `thumb*` picture or scene 1, with the title words), uploaded to Drive `thumbnails/`
+  and set on the queued video; the Videos tab shows it on the card.
+
 ## 2026-12-01 (run report fixes) — length limit, free voice, preview
 - **Length limit:** new setting `short_max_s` (default 60 s, Settings: "Longest Short"). `content-context` gives the writer the word budget
   (2.4 words per second, 144 words for 60 s); `content-brief-save` rejects a longer Short script; `content-build` refuses a voice longer than

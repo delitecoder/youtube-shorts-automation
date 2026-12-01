@@ -295,6 +295,8 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await card.getByText("Save this thumbnail").click();
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Thumbnail saved"));
   const made = Object.values(files).find((f) => f.name.includes("thumbnail-") && f.name.endsWith(".jpg"));
+  await page.waitForFunction(() => document.querySelector('#publishList img[alt^="Thumbnail for"]'), null, { timeout: 8000 });
+  check("the thumbnail that is set is shown on the video card", true);
   check("the thumbnail maker saves a JPEG with the title words to Drive and sets it on the video", !!made && made.mimeType === "image/jpeg" && Object.values(JSON.parse(Object.values(files).find((f) => f.name === "queue.json").body).items)[0].thumbnail_id === made.id);
   await card.locator("input").nth(0).fill("Why caches make apps fast");
   await card.locator("textarea").fill("A short tour of caching.");
