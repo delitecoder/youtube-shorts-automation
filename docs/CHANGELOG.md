@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-01 (run report fixes) — length limit, free voice, preview
+- **Length limit:** new setting `short_max_s` (default 60 s, Settings: "Longest Short"). `content-context` gives the writer the word budget
+  (2.4 words per second, 144 words for 60 s); `content-brief-save` rejects a longer Short script; `content-build` refuses a voice longer than
+  the limit (+2 s) before rendering. The Voice script box shows "N words, about S seconds" while you type.
+- **Free voice:** `_auto_voice` creates its `tts` folder (and `synthesize_all` creates its output folder), and downloads the Kokoro model with
+  `scripts/fetch_kokoro.sh` when a fresh container lacks it.
+- **Preview in the dashboard:** the player streams the Drive file through the service worker (`/drive-stream/<id>`, Range supported), so it
+  starts at once and can seek; if streaming fails it downloads with a percentage and labels the file video/mp4.
+
 ## 2026-12-01 (later) — planned, consistent image prompts; one thumbnail; voice switch; thumbnail maker
 - **Brief v3:** Claude plans the whole video first (`visual_plan`: concept, mood arc, palette with hex values, style anchor, recurring
   characters, composition) and then writes one detailed card per scene (shot, camera move, 60 to 300 word prompt, avoid line).

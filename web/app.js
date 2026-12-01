@@ -498,6 +498,11 @@
     card.appendChild(el("div", `Voice script (${fmt === "short" ? "Short" : "Long video"})`, "title"));
     card.appendChild(el("div", "This is what is spoken. Read it when you record, or Automatic voice says exactly this. Edit it, then save.", "sub"));
     const t = document.createElement("textarea"); t.value = text; t.rows = Math.min(16, Math.max(6, text.split("\n").length + 2)); t.style.cssText = "width:100%;display:block;margin-top:8px;font:inherit"; t.setAttribute("aria-label", "Voice script");
+    const est = el("div", "", "field-note"), cap = Number(settings.short_max_s || 60);
+    const upd = () => { const w = t.value.split(/\s+/).filter(Boolean).length, sec = Math.round(w / 2.4);
+      est.textContent = `${w} words, about ${sec} seconds.` + (fmt === "short" ? (sec > cap ? ` Too long: a Short is limited to ${cap} s (about ${Math.floor(cap * 2.4)} words). Cut ${w - Math.floor(cap * 2.4)} words.` : ` Limit ${cap} s.`) : "");
+      est.style.color = fmt === "short" && sec > cap ? "var(--danger, #b3261e)" : ""; };
+    t.addEventListener("input", upd); upd();
     const save = el("button", "Save voice script", "primary"); save.style.marginTop = "8px";
     save.onclick = guard(async () => {
       const full = t.value.trim(); if (!full) throw new Error("The script is empty");
@@ -508,7 +513,7 @@
       await writeJsonByName(`brief-${fmt}.json`, out, dayFolder);
       msg(scenes.length && parts.length !== scenes.length ? "Saved. The script has a different number of paragraphs than scenes, so scene lines were left as they were." : "Voice script saved"); await loadBrief();
     });
-    card.appendChild(t); card.appendChild(save); return card;
+    card.appendChild(t); card.appendChild(est); card.appendChild(save); return card;
   }
   async function loadBrief() {
     const box = $("dayBrief"); box.textContent = ""; const vs = $("voiceScript"); if (vs) vs.textContent = "";
@@ -685,10 +690,26 @@
   async function openPlayer(item) {
     playing = item;
     $("playerCard").hidden = false; $("playerTitle").textContent = item.title || item.name;
-    const p = $("player"); if (p.src) URL.revokeObjectURL(p.src);
-    p.removeAttribute("src"); msg("Loading video…");
-    p.src = URL.createObjectURL(await fileBlob(item.video_id));
-    $("playerCard").scrollIntoView({ behavior: "smooth" });
+    const p = $("player"); if (p.dataset.blob) { URL.revokeObjectURL(p.dataset.blob); delete p.dataset.blob; }
+    p.removeAttribute("src"); $("playerCard").scrollIntoView({ behavior: "smooth" });
+    const sw = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
+    if (sw) {                                   // stream: playback starts at once and seeking works
+      sw.postMessage({ type: "token", token });
+      p.src = `drive-stream/${encodeURIComponent(item.video_id)}`; p.load();
+      p.onerror = () => { p.onerror = null; msg("Streaming did not work; downloading the video instead…"); downloadPlayer(item, p).catch((e) => msg(e.message)); };
+      return;
+    }
+    await downloadPlayer(item, p);
+  }
+  async function downloadPlayer(item, p) {
+    const r = await fetch(`${DRIVE}/files/${item.video_id}?alt=media`, { headers: { Authorization: "Bearer " + token } });
+    if (!r.ok) throw new Error(r.status === 401 ? "Your sign-in expired. Sign in again to watch." : `Could not load the video (${r.status}).`);
+    const total = Number(r.headers.get("Content-Length") || 0), chunks = []; let got = 0;
+    const reader = r.body && r.body.getReader ? r.body.getReader() : null;
+    if (!reader) chunks.push(await r.blob());
+    else for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; if (total) msg(`Loading video… ${Math.round(100 * got / total)}%`); }
+    const url = URL.createObjectURL(new Blob(chunks, { type: "video/mp4" }));    // Drive can label it octet-stream, which will not play
+    p.dataset.blob = url; p.src = url; p.load(); $("toast").hidden = true;
   }
   async function saveFeedback() {
     if (!playing) return msg("Open a video first.");
@@ -845,8 +866,8 @@
   // ---------- SETTINGS
   const DEFAULTS = { replies: "default", delete: "default", voice: "record", poll_minutes: 5,
     reminder_slot: "10:00", reminder_hours_before: 5, owner_email: "", run_from: 6, run_to: 22, run_weekdays_only: false,
-    default_format: "short", publish_time: "19:30", category_id: "28", default_tags: "", description_footer: "" };
-  const NUMERIC = new Set(["poll_minutes", "reminder_hours_before", "run_from", "run_to"]);
+    default_format: "short", short_max_s: 60, publish_time: "19:30", category_id: "28", default_tags: "", description_footer: "" };
+  const NUMERIC = new Set(["poll_minutes", "reminder_hours_before", "run_from", "run_to", "short_max_s"]);
   function fillHours() {
     ["sFrom", "sTo"].forEach((id) => {
       const sel = $(id); if (sel.options.length) return;
@@ -891,6 +912,7 @@
     if (!hhmm.test(next.reminder_slot)) return msg("Choose the video time for reminders.");
     if (!hhmm.test(next.publish_time)) return msg("Choose your usual publish time.");
     if (!(next.reminder_hours_before >= 1 && next.reminder_hours_before <= 24)) return msg("Reminder hours must be from 1 to 24.");
+    if (!(Number.isInteger(next.short_max_s) && next.short_max_s >= 20 && next.short_max_s <= 180)) return msg("Longest Short must be from 20 to 180 seconds.");
     if (next.owner_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.owner_email)) return msg("That email address doesn't look right.");
     if (!(next.run_from < next.run_to)) return msg("Claude's start hour must be earlier than its end hour.");
     settings = next; await writeJsonByName("settings.json", settings); msg("Settings saved"); schedulePoll();

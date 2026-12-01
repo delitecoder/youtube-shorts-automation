@@ -12,7 +12,7 @@ DEFAULTS: dict = {
     "replies": "default", "delete": "default", "voice": "record", "poll_minutes": 5,
     "reminder_slot": "10:00", "reminder_hours_before": 5, "owner_email": "",
     "run_from": 6, "run_to": 22, "run_weekdays_only": False,
-    "default_format": "short", "publish_time": "19:30", "category_id": "28",
+    "default_format": "short", "short_max_s": 60, "publish_time": "19:30", "category_id": "28",
     "default_tags": "", "description_footer": "",
 }
 CHOICES = {
@@ -47,6 +47,9 @@ def _check(key: str, value):
     elif key in ("run_from", "run_to"):
         if isinstance(value, bool) or not isinstance(value, int) or not RUN_MIN <= value <= RUN_MAX:
             raise ValueError(f"settings.{key} must be a whole hour from {RUN_MIN} to {RUN_MAX}")
+    elif key == "short_max_s":
+        if isinstance(value, bool) or not isinstance(value, int) or not 20 <= value <= 180:
+            raise ValueError("settings.short_max_s must be a whole number of seconds from 20 to 180")
     elif key == "run_weekdays_only":
         if not isinstance(value, bool):
             raise ValueError("settings.run_weekdays_only must be true or false")

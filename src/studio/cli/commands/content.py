@@ -6,6 +6,7 @@ with DRY_RUN=true nothing is written to Drive and the command reports what it wo
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from datetime import date, datetime
@@ -134,6 +135,13 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
     if problems:
         out({"ok": False, "problems": problems})
         return 2
+    if brief.get("format", a.format) == "short":
+        from studio.content import settings as _st
+        limit = _st.load(_drive(ctx).read_json("settings.json", {}))["short_max_s"]
+        too_long = creative.length_problem(brief, limit)
+        if too_long:
+            out({"ok": False, "problems": [too_long]})
+            return 2
     brief["style"] = a.style
     brief = creative.finalize(brief)                 # every prompt ends with its size; image_prompts follow the scene cards
     dr = _drive(ctx)
@@ -250,6 +258,12 @@ def cmd_content_build(ctx: Ctx, a) -> int:
     if voice is None:
         out({"ok": False, "error": "no voice: record narration in the app, or switch this video's voice to Automatic"})
         return 2
+    if a.format == "short":
+        spoken, limit = build.duration_seconds(voice), settings["short_max_s"]
+        if spoken > limit + 2:
+            out({"ok": False, "error": f"the voice is {spoken:.0f} s but the limit for a Short is {limit} s. Shorten the voice script in the app "
+                                       f"(about {creative.word_budget(limit)} words) or raise the limit in Settings, then build again. Nothing was rendered."})
+            return 2
     title = (brief.get("seo", {}).get("title_options") or [a.title or d])[0]
     shape_warnings = build.image_shape_warnings(images, w, h)
     motions = [creative.motion_for(sc, i) for i, sc in enumerate(creative.scene_cards(brief))] or None
@@ -300,6 +314,18 @@ def _merge_tags(tags: list[str], default_tags: str) -> list[str]:
     return out_tags
 
 
+def _ensure_kokoro() -> None:
+    """The free voice needs ~120 MB of model files that are not in the repo. Fetch them (checksummed) when a fresh container lacks them."""
+    from studio.audio.tts import MODELS_DIR
+    models = Path(os.environ.get("KOKORO_MODELS_DIR") or MODELS_DIR)
+    if (models / "kokoro-v1.0.int8.onnx").exists() and (models / "voices-v1.0.bin").exists():
+        return
+    script = Path(__file__).resolve().parents[4] / "scripts" / "fetch_kokoro.sh"
+    r = subprocess.run(["bash", str(script), str(models)], capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError("the free voice model could not be downloaded: " + (r.stderr or r.stdout).strip()[-300:])
+
+
 def _auto_voice(ctx: Ctx, brief: dict, work: Path) -> Path | None:
     import dataclasses
     from studio.audio import tts
@@ -307,6 +333,8 @@ def _auto_voice(ctx: Ctx, brief: dict, work: Path) -> Path | None:
     lines = creative.narration_lines(brief)
     if not lines:
         return None
+    (work / "tts").mkdir(parents=True, exist_ok=True)
+    _ensure_kokoro()
     s = dataclasses.replace(ctx.s, tts_provider="kokoro", tts_fallbacks=())   # free, offline only
     clips, _, _ = tts.synthesize_all(lines, work / "tts", s, ctx.store, log=lambda m: None)
     lst = work / "tts" / "list.txt"
@@ -410,7 +438,10 @@ def cmd_content_context(ctx: Ctx, a) -> int:
     learnings = dr.read_json("learnings.json", [])
     pending = [l for l in learnings if not l.get("applied")] or learnings[-3:]
     notes = creative.insight_notes(dr.read_json("insights.json", None), dr.read_json("insights_audit.json", None))
+    from studio.content import settings as _st
+    cap = _st.load(dr.read_json("settings.json", {}))["short_max_s"]
     out({"ok": True, "owner_feedback": feedback.brief_notes(pending, limit=5), "channel_insights": notes,
+         "short_max_seconds": cap, "short_word_budget": creative.word_budget(cap),
          "note": "Use both when writing the brief. Run content-insights first if channel_insights is empty."})
     return 0
 

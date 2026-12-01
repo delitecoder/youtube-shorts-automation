@@ -265,6 +265,7 @@ def synthesize_all(texts: list[str], outdir: Path, settings, store, log=print) -
     Returns (clip paths, provider name, list of fallback reasons)."""
     import shutil as _sh
     from studio.audio import pronunciation
+    outdir.mkdir(parents=True, exist_ok=True)
     lang = "ta" if str(getattr(settings, "tts_language", "")).startswith("ta") else "en"
     table, words = pronunciation.load(store, lang)
     texts = [pronunciation.apply(clean_text(t), table, words) for t in texts]     # spoken form; script unchanged

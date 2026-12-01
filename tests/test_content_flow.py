@@ -592,3 +592,45 @@ def test_edited_voice_script_is_what_the_automatic_voice_reads():
     from studio.content import creative
     brief = {"narration": "Edited line one.\n\nEdited line two.", "scenes": [{"narration": "old a"}, {"narration": "old b"}]}
     assert creative.narration_lines(brief) == ["Edited line one.", "Edited line two."]
+
+
+def test_length_budget_and_settings():
+    import pytest
+    from studio.content import creative, settings
+    assert creative.word_budget(60) == 144
+    ok = {"narration": " ".join(["word"] * 100)}
+    bad = {"narration": " ".join(["word"] * 200)}
+    assert creative.length_problem(ok, 60) == ""
+    assert "Cut 56 words" in creative.length_problem(bad, 60)
+    assert settings.load({})["short_max_s"] == 60
+    for v in (10, 500, "60", True):
+        with pytest.raises(ValueError):
+            settings.load({"short_max_s": v})
+
+
+def test_tts_creates_its_output_folder(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from studio.audio import tts
+
+    class P:
+        name = "x"
+        def preflight(self, t): pass
+        def synthesize(self, t, dest): dest.write_bytes(b"RIFF")
+    monkeypatch.setattr(tts, "build_provider", lambda *a, **k: P())
+    monkeypatch.setattr(tts, "_cache_path", lambda outdir, prov, name, t: outdir / "cache" / (name + str(abs(hash(t))) + ".wav"))
+    st = SimpleNamespace(tts_provider="x", tts_fallbacks=(), tts_language="en")
+    clips, *_ = tts.synthesize_all(["hello there"], tmp_path / "does" / "not" / "exist", st, None, log=lambda m: None)
+    assert clips and clips[0].exists()
+
+
+def test_kokoro_is_fetched_when_missing(tmp_path, monkeypatch):
+    from studio.cli.commands import content
+    calls = []
+    monkeypatch.setenv("KOKORO_MODELS_DIR", str(tmp_path / "m"))
+    monkeypatch.setattr(content.subprocess, "run", lambda cmd, **k: calls.append(cmd) or __import__("types").SimpleNamespace(returncode=0, stdout="", stderr=""))
+    content._ensure_kokoro()
+    assert calls and calls[0][0] == "bash" and calls[0][1].endswith("fetch_kokoro.sh")
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "kokoro-v1.0.int8.onnx").write_bytes(b"x"); (tmp_path / "m" / "voices-v1.0.bin").write_bytes(b"x")
+    calls.clear(); content._ensure_kokoro()
+    assert not calls

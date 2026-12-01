@@ -12,7 +12,7 @@ Owner content run (fresh cloud session). Read rules.md and CLAUDE.md first; foll
    pending request, and topic suggestions were saved today: STOP now with one line. Do nothing else.
 3. On-demand request: content-request-claim --id <file> (gives it a date and a Content row), then steps 4-5
    for that date and format; finish with content-request-update --status done (or failed + note).
-4. Script (only if the day has no researched brief for the format; a Gemini quick draft does not count): content-context (owner feedback and channel insights, use both); content-style; researcher (Haiku) verifies facts;
+4. Script (only if the day has no researched brief for the format; a Gemini quick draft does not count): content-context (owner feedback and channel insights, use both; a Short's script must fit short_word_budget words, i.e. short_max_seconds); content-style; researcher (Haiku) verifies facts;
    storywriter (Sonnet) writes the storyboard and creative package (SEO, hooks, thumbnail_prompts,
    image_prompts, narration); Opus reviews direction. content-brief-save --style <style> --format <f>.
    This notifies the owner which images and voice to upload.

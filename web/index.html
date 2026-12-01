@@ -313,6 +313,7 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
     <div class="sheet">
       <h2>Video defaults</h2>
       <div><label>Format for new requests</label><div class="seg" data-setting="default_format"><button data-v="short">Short</button><button data-v="long">Long video</button></div></div>
+      <div><label for="sMaxS">Longest Short (seconds)</label><input id="sMaxS" type="number" min="20" max="180" step="1" inputmode="numeric" data-setting-input="short_max_s"><p class="field-note">Claude writes the script to fit this, and the video is not built if the voice runs longer.</p></div>
       <div><label for="sPubTime">Usual publish time</label><input id="sPubTime" type="time" data-setting-input="publish_time"></div>
       <div><label for="sCategory">YouTube category</label>
         <select id="sCategory" data-setting-input="category_id"><option value="28">Science and technology</option><option value="27">Education</option><option value="22">People and blogs</option><option value="24">Entertainment</option><option value="26">How-to and style</option></select></div>

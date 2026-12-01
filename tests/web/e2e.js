@@ -182,6 +182,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForFunction(() => !document.getElementById("dayBrief").textContent.includes("My own words"));
   await page.evaluate(() => 0);
   await page.locator('#voiceScript textarea[aria-label="Voice script"]').fill("Edited voice line one.\n\nEdited voice line two.");
+  check("the voice script shows its length in seconds", (await page.textContent("#voiceScript")).includes("about"));
   await page.click("#voiceScript >> text=Save voice script");
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Voice script saved"));
   const vb = Object.values(files).find((f) => f.name === "brief-short.json");
@@ -323,6 +324,8 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   // Preview + feedback
   await page.locator("#publishList .sheet").last().getByText("Preview & feedback").click();
   await page.waitForSelector("#playerCard:not([hidden])");
+  await page.waitForFunction(() => /^blob:|drive-stream\//.test(document.getElementById("player").getAttribute("src") || ""), null, { timeout: 8000 });
+  check("the preview player gets a playable source (stream, or a download labelled video/mp4)", true);
   await page.click('#fRating [data-v="5"]'); await page.fill("#fText", "Great pacing");
   await page.click("#fSave");
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("next video"));

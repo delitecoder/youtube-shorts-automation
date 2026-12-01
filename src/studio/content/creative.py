@@ -41,6 +41,22 @@ def add_size(brief: dict) -> dict:
     return out
 
 
+WORDS_PER_SECOND = 2.4      # measured for the free voice and a steady human pace; used to turn a time limit into a word budget
+
+
+def word_budget(max_seconds: int) -> int:
+    return int(max_seconds * WORDS_PER_SECOND)
+
+
+def length_problem(brief: dict, max_seconds: int) -> str:
+    """'' when the spoken script fits the time limit, else a sentence saying how much to cut."""
+    words = sum(len(x.split()) for x in narration_lines(brief))
+    budget = word_budget(max_seconds)
+    if words <= budget:
+        return ""
+    return f"the script is {words} words, about {round(words / WORDS_PER_SECOND)} s; the limit is {max_seconds} s ({budget} words). Cut {words - budget} words."
+
+
 def narration_lines(brief: dict) -> list[str]:
     """The spoken lines of a brief, whatever shape the writer used: a list of lines, one block of text,
     or scene dialogue in the storyboard. Always returns a clean list of non-empty strings."""
