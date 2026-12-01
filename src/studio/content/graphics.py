@@ -64,7 +64,7 @@ def storyboard_from_brief(brief: dict, units: list[str], fmt: str, title: str) -
             g = {"type": "bullets", "items": [s[:60] for s in sentences[:3]]} if len(sentences) > 1 else {"type": "title", "headline": text[:70]}
         scenes.append({"narration": text, "on_screen_text": _label(sc, g), "transition": "fade", "visual": g})
     return {"video_id": "CONTENT-" + re.sub(r"\W+", "", title)[:20].upper(), "format": fmt, "topic": title, "scenes": scenes,
-            "series_label": BRAND, "compact": True, "style": {"captions": "underline"}}
+            "series_label": BRAND, "compact": True, "palette": "paper", "style": {"captions": "underline"}}
 
 
 def available() -> tuple[bool, str]:

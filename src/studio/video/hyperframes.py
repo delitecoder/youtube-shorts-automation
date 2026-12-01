@@ -89,6 +89,8 @@ def _transition(sid: str, kind: str, t0: float, accent: str) -> list[str]:
 def palette_for(storyboard: dict) -> dict:
     """Explicit storyboard "palette" (index or name) wins; else rotate by the video's date."""
     p = storyboard.get("palette")
+    if p == "paper":
+        return PAPER
     if isinstance(p, int):
         return PALETTES[p % len(PALETTES)]
     if isinstance(p, str):
@@ -101,6 +103,25 @@ def palette_for(storyboard: dict) -> dict:
     return PALETTES[(day + (2 if long_ else 0)) % len(PALETTES)]
 KEYWORDS = {"def", "return", "class", "import", "from", "for", "in", "if", "else", "while", "async",
             "await", "const", "let", "function", "True", "False", "None"}
+
+
+# The light "paper" look the owner's reference videos share (rules.md section 12): warm off-white canvas, near-black text, one accent.
+# It is chosen by name (storyboard "palette": "paper") so the rotation of the older palettes is unchanged.
+PAPER = {"name": "paper", "light": True, "accents": ["#e2603f", "#2f6fb0", "#2f855a", "#b7791f"],
+         "bg": "radial-gradient(1100px 900px at 15% 8%,#f7e8dc 0%,transparent 62%),radial-gradient(900px 900px at 92% 92%,#f4dccf 0%,transparent 62%),linear-gradient(#f8f4ed,#f1ebe1)"}
+CSS_PAPER = """
+.top{color:#7a7a84}
+.head{text-shadow:none}
+.vis,.title h1,.question h1{color:#1d1d22}
+.kicker,.label,.ev p,.card li{color:#4a4a52}
+.bullets li{color:#1d1d22}
+.node{background:#fff;color:#1d1d22;box-shadow:0 10px 30px rgba(60,40,20,.12)}
+.card{background:#fff;box-shadow:0 10px 30px rgba(60,40,20,.12)}
+.ev b{text-shadow:none}
+.vs{box-shadow:0 6px 18px rgba(60,40,20,.2)}
+.cap{color:#1d1d22;text-shadow:0 0 8px rgba(248,244,237,.95),0 0 3px rgba(248,244,237,.95)}
+.progress,#prog{opacity:.9}
+"""
 
 
 class HyperframesUnavailable(RuntimeError):
@@ -480,7 +501,7 @@ def build(storyboard: dict, timings: list[dict], caps: list[dict], workdir: Path
 
     css = CSS.replace("background:radial-gradient(1200px 900px at 20% 10%,#1d2a5c 0%,transparent 60%),"
                       "radial-gradient(900px 900px at 90% 80%,#3a1747 0%,transparent 60%),linear-gradient(#0a0e20,#151030);",
-                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + THREE_CSS
+                      f"background:{pal['bg']};") + (CSS_LONG if long_ else "") + (CSS_COMPACT if storyboard.get("compact") and not long_ else "") + (CSS_PAPER if pal.get("light") else "") + THREE_CSS
     doc = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>'
            f'<div id="stage" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" '
            f'data-width="{w_px}" data-height="{h_px}" data-fps="{FPS}">{"".join(body)}</div>'

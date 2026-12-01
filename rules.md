@@ -146,3 +146,25 @@ critical rules; a model instruction alone is never treated as a sufficient contr
     on top of this file. If one conflicts with a CLAUDE.md hard rule, the hard rule wins and the run says so.
 14. Every scheduled run records its status (`content-heartbeat`) so the dashboard can show when Claude last ran or
     is out of usage. Replies are never posted to the channel's own comments.
+
+## 12. Editing style from reference videos (owner decision, 2026-12-01)
+Learned frame by frame from three reference motion-graphics Shorts (evidence: `docs/REFERENCE_STUDY.md`). These are style rules for
+how a video is edited. References are for style only: never reuse their footage, script, text, logos or music.
+1. **Look.** A light, quiet canvas (off-white or warm cream with a very soft gradient; average brightness above 200 of 255), near-black text and
+   ONE accent colour used only on the key word or number. Dark is allowed only inside a device mockup. No neon, no grid, no glow.
+2. **Type.** One typeface family per video (a clean sans, or a serif headline with a sans body), three sizes at most: headline about 6 to 7 % of
+   the frame width (62 to 72 px on 1080), sub-line 30 to 38 px, kicker 20 to 26 px in spaced capitals with a short rule before it. Headline at most
+   two lines of six words; the accent colour sits on the last word. Never fill the frame with text.
+3. **Motion.** One continuous flowing animation, not a slideshow: at most 2 hard cuts per 15 s, something new every 1 to 2 s, words arrive one by one
+   (about 0.25 s each, blur to sharp), elements settle on long ease-out curves, and a landed title stays still. Scenes hand over by a blur
+   cross-fade or by zooming into the next element (match move), never a plain slide. No pulsing or looping decoration; only the background drifts, slowly.
+4. **Hook.** The first frame is never empty for more than 0.25 s. The claim or question is on screen within 0.5 s and the promise ("2 simple steps",
+   "one skill fixes that") within 3 s.
+5. **Structure.** Problem line, then promise, then numbered steps (one idea each, a label such as "STEP 01 OF 02" and a large outlined number behind
+   the title, a thin progress bar at the bottom), then the payoff or proof line, then the source or call to action in small monospaced text.
+6. **Show the thing.** Explain tools and flows by drawing the interface (white rounded card, soft shadow, text typing with a caret, progress and
+   percent) or the mechanism (orbits, flows, counters) instead of describing it. For app or phone topics use a tilted 3D phone mockup (three.js) and let
+   the camera zoom into an element that becomes the next scene.
+7. **Pace.** Reference clips run 9 to 19 s with a beat every 1 to 2 s. Our Shorts stay within the owner's length limit but no beat lasts longer than 5 s,
+   and the last beat is a one-line recap.
+8. **Safe zones.** Keep the bottom 18 % and the top 8 % of a vertical frame free of text; captions never use a larger size than the headline.

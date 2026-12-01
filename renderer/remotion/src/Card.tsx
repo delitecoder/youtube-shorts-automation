@@ -3,7 +3,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Eas
 
 export type CardProps = { kind: "intro" | "outro" | "thumb"; title: string; subtitle: string; width: number; height: number; seconds: number; brand: string };
 
-const INK = "#0b1020", PINK = "#ff4d8d", ORANGE = "#ff8a3d", WHITE = "#ffffff";
+const PAPER = "#f8f4ed", INK = "#1d1d22", PINK = "#7a7a84", ORANGE = "#e2603f", WHITE = INK;   // light paper look (rules.md section 12)
 
 // Words land one after another on a long ease-out; the title then stays still (no looping motion).
 const Words: React.FC<{ text: string; size: number; delay?: number }> = ({ text, size, delay = 0 }) => {
@@ -29,17 +29,17 @@ export const Card: React.FC<CardProps> = ({ kind, title, subtitle, width, height
   const bar = interpolate(f, [8, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
   const tag = interpolate(f, [0, 14], [0, 1], { extrapolateRight: "clamp" });
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(900px 900px at 15% 10%, #2a1a4a 0%, transparent 60%), radial-gradient(900px 900px at 90% 90%, #4a1a2e 0%, transparent 60%), ${INK}`, justifyContent: "center", alignItems: "center" }}>
+    <AbsoluteFill style={{ background: `radial-gradient(1000px 900px at 15% 8%, #f7e8dc 0%, transparent 62%), radial-gradient(900px 900px at 92% 92%, #f4dccf 0%, transparent 62%), ${PAPER}`, justifyContent: "center", alignItems: "center" }}>
       <div style={{ position: "absolute", top: height * 0.08, fontFamily: "Inter, sans-serif", fontWeight: 800, letterSpacing: 6, color: PINK, fontSize: size * 0.32, opacity: tag }}>{brand}</div>
       {kind === "outro" ? (
         <div style={{ textAlign: "center" }}>
           <Words text={title || "FOLLOW FOR MORE"} size={size} />
-          {subtitle ? <div style={{ marginTop: 36, fontFamily: "Inter, sans-serif", fontWeight: 600, fontSize: size * 0.36, color: "#c9cdf2", opacity: interpolate(f, [14, 30], [0, 1], { extrapolateRight: "clamp" }) }}>{subtitle}</div> : null}
+          {subtitle ? <div style={{ marginTop: 36, fontFamily: "Inter, sans-serif", fontWeight: 600, fontSize: size * 0.36, color: "#4a4a52", opacity: interpolate(f, [14, 30], [0, 1], { extrapolateRight: "clamp" }) }}>{subtitle}</div> : null}
         </div>
       ) : (
         <Words text={title} size={size} />
       )}
-      <div style={{ position: "absolute", top: height * 0.5 + size * (kind === "thumb" ? 2.2 : 1.6), width: width * 0.34, height: 10, borderRadius: 5, background: `linear-gradient(90deg, ${PINK}, ${ORANGE})`, transform: `scaleX(${bar})`, transformOrigin: "left" }} />
+      <div style={{ position: "absolute", top: height * 0.5 + size * (kind === "thumb" ? 2.2 : 1.6), width: width * 0.34, height: 10, borderRadius: 5, background: ORANGE, transform: `scaleX(${bar})`, transformOrigin: "left" }} />
     </AbsoluteFill>
   );
 };

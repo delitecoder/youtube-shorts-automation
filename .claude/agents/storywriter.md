@@ -214,3 +214,7 @@ When the day's visuals are "graphics" (see `content-status` / Settings), write N
 - Keep text short: node and list items under 6 words, labels under 10. Never invent numbers or facts.
 - Length: the script must fit `short_word_budget` words from `content-context` (about 2.4 words per second).
 - No thumbnail prompt is needed: the thumbnail is made from the title words. `content-brief-save` checks all of this.
+- Follow rules.md section 12 (editing style from the reference videos, evidence in docs/REFERENCE_STUDY.md): a light quiet canvas with one accent colour,
+  one continuous animation with a new element every 1 to 2 s, words arriving one at a time, problem -> promise -> numbered steps -> proof -> small source line,
+  and draw the interface or mechanism instead of describing it. Keep every beat under 5 s and the last beat a one-line recap. Style only: never reuse a
+  reference video's footage, text or logos.

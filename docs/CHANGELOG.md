@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 (reference study) — editing style learned from three reference Shorts
+- Installed the official Remotion agent skills (`.claude/skills/remotion-*`).
+- `scripts/study_video.py`: downloads a video (on the owner's computer, YouTube blocks cloud IPs), cuts it into timestamped frames and contact
+  sheets, measures shots, palette and motion, and deletes the downloaded file. Tests in `tests/test_study_video.py`.
+- `docs/REFERENCE_STUDY.md` (frame-by-frame findings) and `rules.md` section 12 (measurable editing rules; hash test updated).
+- The content videos now use a light "paper" look (HyperFrames `PAPER` palette + `CSS_PAPER`, Remotion cards): warm off-white canvas, near-black
+  text, one accent, calm motion. Storywriter instructions follow section 12.
+
 ## 2026-12-01 (motion graphics) — HyperFrames + Remotion, no pictures needed
 - **Visuals option:** per video (day panel) and default (Settings): Motion graphics or My pictures. In graphics mode the brief has one
   `graphic` per scene (question, stat, diagram, timeline, comparison, bullets, code) drawn from the script; no picture prompts, uploads or
