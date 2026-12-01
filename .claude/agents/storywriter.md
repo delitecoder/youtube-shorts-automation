@@ -124,6 +124,9 @@ CREATIVE PACKAGE (owner content flow, rules.md section 11; English only; one vid
     likenesses unless the owner supplied them.
   - "image_prompts": one per scene that needs a picture. "background_prompts": 1–3 for backgrounds.
 - The style is given by the owner's daily style choice; never use another style family.
+- Every image and background prompt ends with its size, and every thumbnail prompt with the thumbnail size:
+  Short "Vertical 9:16, 1080 by 1920 pixels."; long video "Widescreen 16:9, 1920 by 1080 pixels." (thumbnail 1280 by 720).
+  `content-brief-save` adds the size if it is missing, but write it yourself so the prompt reads complete.
 - Apply the owner's feedback notes (from learnings.json) to the hook, pacing and visuals.
 - Never invent numbers, quotes or dates. Every claim maps to research sources.
 - The creative package is checked by studio.content.creative.check_brief. A brief with problems is rewritten.

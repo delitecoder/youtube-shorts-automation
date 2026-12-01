@@ -132,6 +132,7 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
         out({"ok": False, "problems": problems})
         return 2
     brief["style"] = a.style
+    brief = creative.add_size(brief)                 # every prompt ends with its image size
     dr = _drive(ctx)
     res = dr.folder("resource")
     day = dr.folder(_day(a), res)
@@ -240,6 +241,7 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         out({"ok": False, "error": "no voice: record narration in the app, or set voice to Automatic"})
         return 2
     title = (brief.get("seo", {}).get("title_options") or [a.title or d])[0]
+    shape_warnings = build.image_shape_warnings(images, w, h)
     mp4 = build.build_video(images, work / f"{d}-{a.format}-{_slug(title)}.mp4", narration=voice,
                             width=w, height=h)
     dur, size = build.duration_seconds(mp4), build.video_size(mp4)
@@ -268,7 +270,8 @@ def cmd_content_build(ctx: Ctx, a) -> int:
 
     vid = _write(ctx, f"upload {mp4.name} to videos/ and queue it", upload_and_queue)
     out({"ok": True, "video": mp4.name, "duration_s": round(dur, 1), "size": size, "drive_id": vid,
-         "voice": "recorded (cleaned)" if audio else "automatic (Kokoro)", "dry_run": ctx.s.dry_run})
+         "voice": "recorded (cleaned)" if audio else "automatic (Kokoro)", "image_warnings": shape_warnings,
+         "dry_run": ctx.s.dry_run})
     return 0
 
 

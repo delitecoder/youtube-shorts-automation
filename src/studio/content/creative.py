@@ -18,6 +18,29 @@ IMAGE_PROMPTS_MIN = 1
 BANNED = ("as an ai", "in today's fast-paced", "unlock the power", "game-changer", "dive into")
 
 
+# Image sizes in pixels (width, height). Shorts are vertical; long videos are widescreen. Thumbnails follow
+# studio/video/thumbnail.py (long 1280x720, Short 1080x1920).
+SIZES = {"short": {"image": (1080, 1920), "thumbnail": (1080, 1920)},
+         "long": {"image": (1920, 1080), "thumbnail": (1280, 720)}}
+SIZE_MARK = re.compile(r"\b(9:16|16:9)\b")
+
+
+def size_phrase(format_: str, kind: str = "image") -> str:
+    w, h = SIZES.get(format_, SIZES["short"])[kind]
+    return f"{'Vertical 9:16' if h > w else 'Widescreen 16:9'}, {w} by {h} pixels."
+
+
+def add_size(brief: dict) -> dict:
+    """End every image, background and thumbnail prompt with its size, unless it already names a shape."""
+    fmt = brief.get("format", "short")
+    out = dict(brief)
+    for key, kind in (("image_prompts", "image"), ("background_prompts", "image"), ("thumbnail_prompts", "thumbnail")):
+        items = brief.get(key)
+        if isinstance(items, list):
+            out[key] = [p if (not isinstance(p, str) or SIZE_MARK.search(p)) else f"{p.rstrip('. ')}. {size_phrase(fmt, kind)}" for p in items]
+    return out
+
+
 def narration_lines(brief: dict) -> list[str]:
     """The spoken lines of a brief, whatever shape the writer used: a list of lines, one block of text,
     or scene dialogue in the storyboard. Always returns a clean list of non-empty strings."""
@@ -59,6 +82,7 @@ def build_prompt(title: str, content: str, style: str, owner_notes: list[str], f
         f"Format: {format_} (English only). Owner title idea: {title}\n"
         f"Owner content: {content}\n"
         f"Visual style for this video: {style} (do not use any other style family)\n"
+        f"Image size: end every image and background prompt with \"{size_phrase(format_)}\" and every thumbnail prompt with \"{size_phrase(format_, 'thumbnail')}\"\n"
         f"Owner feedback to apply:\n{notes}\n"
         f"What the channel's own YouTube data says (use it, do not contradict it):\n{data}\n"
         "Return JSON with: seo {title_options (3, each <=100 chars), description, tags, hashtags},"

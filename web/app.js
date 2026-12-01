@@ -429,6 +429,19 @@
     });
     return wrap;
   }
+  // Image sizes: mirror studio/content/creative.py SIZES. A wrong shape is cropped when the video is built.
+  const SIZES = { short: { image: [1080, 1920], thumbnail: [1080, 1920] }, long: { image: [1920, 1080], thumbnail: [1280, 720] } };
+  const sizePhrase = (fmt, kind) => { const [w, h] = (SIZES[fmt] || SIZES.short)[kind || "image"]; return `${h > w ? "Vertical 9:16" : "Widescreen 16:9"}, ${w} by ${h} pixels.`; };
+  const withSize = (p, fmt, kind) => (/\b(9:16|16:9)\b/.test(p) ? p : `${p.replace(/[.\s]+$/, "")}. ${sizePhrase(fmt, kind)}`);
+  async function shapeWarning(file, fmt) {
+    if (!file.type.startsWith("image/") || !window.createImageBitmap) return "";
+    try {
+      const bmp = await createImageBitmap(file), w = bmp.width, h = bmp.height; bmp.close();
+      const [tw, th] = SIZES[fmt].image, want = tw / th;
+      if (Math.abs(w / h - want) / want > 0.05) return `${file.name} is ${w} by ${h}. It will be cropped to ${tw} by ${th}.`;
+    } catch (e) { /* not a readable image: the build reports it */ }
+    return "";
+  }
   async function loadBrief() {
     const box = $("dayBrief"); box.textContent = "";
     let found = false;
@@ -442,10 +455,12 @@
       const seo = b.seo || {};
       // Claude's briefs and Gemini's drafts differ slightly in shape: accept text or a list everywhere, show what is there.
       const strs = (v) => (Array.isArray(v) ? v.map((x) => String(x)).filter((x) => x.trim()) : typeof v === "string" && v.trim() ? [v.trim()] : []);
-      const add = (title, v) => { const l = strs(v); if (l.length) box.appendChild(copyBlock(title, l)); };
-      add("Scene image prompts (name your files 01, 02, … in this order)", b.image_prompts);
-      add("Thumbnail image prompts", b.thumbnail_prompts);
-      add("Background prompts", b.background_prompts);
+      const add = (title, v, kind) => { const l = strs(v).map((x) => (kind ? withSize(x, fmt, kind) : x)); if (l.length) box.appendChild(copyBlock(title, l)); };
+      const [iw, ih] = SIZES[fmt].image, [tw, th] = SIZES[fmt].thumbnail;
+      box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). Thumbnail: ${tw} by ${th}. A different shape gets cropped.`, "need"));
+      add("Scene image prompts (name your files 01, 02, … in this order)", b.image_prompts, "image");
+      add("Thumbnail image prompts", b.thumbnail_prompts, "thumbnail");
+      add("Background prompts", b.background_prompts, "image");
       add("Title options", seo.title_options);
       add("Hooks", b.hooks);
       const script = Array.isArray(b.narration) ? b.narration.join("\n\n") : typeof b.narration === "string" ? b.narration : "";
@@ -468,7 +483,7 @@
       const raw = await gemini("brief", JSON.stringify({ topic: dayMeta.title, notes: dayMeta.body, format: fmt }));
       let j; try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("Gemini's answer wasn't usable. Try again."); }
       const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 600)).slice(0, 20) : []);
-      const draft = { format: fmt, draft: true, seo: { title_options: list(j.title_options).slice(0, 3) }, hooks: list(j.hooks).slice(0, 3),
+      const draft = { format: fmt, draft: true, size: sizePhrase(fmt), seo: { title_options: list(j.title_options).slice(0, 3) }, hooks: list(j.hooks).slice(0, 3),
         thumbnail_prompts: list(j.thumbnail_prompts).slice(0, 3), image_prompts: list(j.image_prompts), background_prompts: list(j.background_prompts).slice(0, 3) };
       if (!draft.image_prompts.length) throw new Error("Gemini's answer had no image prompts. Try again.");
       await writeJsonByName(`brief-draft-${fmt}.json`, draft, dayFolder);
@@ -477,11 +492,15 @@
   }
   async function uploadDayFiles(files) {
     if (!dayFolder) return;
+    const warns = [];
     for (const f of files) {
       msg(`Uploading ${f.name}…`);
       await uploadNew(f.name, dayFolder, f.type || "application/octet-stream", f);
+      const w = await shapeWarning(f, dayMeta.format || "short"); if (w) warns.push(w);
     }
-    $("dayUpload").value = ""; msg("Uploaded to your Drive"); await loadDayFiles(); await renderDayNeeds();
+    $("dayUpload").value = "";
+    if (warns.length) { const sh = $("dayShape"); sh.textContent = warns.join(" "); sh.hidden = false; } else $("dayShape").hidden = true;
+    msg(warns.length ? "Uploaded, but check the image size." : "Uploaded to your Drive"); await loadDayFiles(); await renderDayNeeds();
   }
   let rec = null, chunks = [];
   async function recStart() {

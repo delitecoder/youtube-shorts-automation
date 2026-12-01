@@ -405,3 +405,32 @@ def test_brief_check_accepts_text_narration_and_rejects_other_types():
           "thumbnail_prompts": ["a", "b", "c"], "narration": "One block of text."}
     assert creative.check_brief(ok, "anime") == []
     assert any("narration" in p for p in creative.check_brief({**ok, "narration": {"x": 1}}, "anime"))
+
+
+# ---------- image sizes
+def test_every_prompt_ends_with_its_size_and_existing_shapes_are_kept():
+    from studio.content import creative
+    short = creative.add_size({"format": "short", "image_prompts": ["Pixel globe.", "Wide 16:9 scene"], "thumbnail_prompts": ["Big word"],
+                               "background_prompts": ["Grid"]})
+    assert short["image_prompts"] == ["Pixel globe. Vertical 9:16, 1080 by 1920 pixels.", "Wide 16:9 scene"]
+    assert short["thumbnail_prompts"] == ["Big word. Vertical 9:16, 1080 by 1920 pixels."]
+    assert short["background_prompts"][0].endswith("Vertical 9:16, 1080 by 1920 pixels.")
+    long = creative.add_size({"format": "long", "image_prompts": ["Scene"], "thumbnail_prompts": ["Title"]})
+    assert long["image_prompts"][0].endswith("Widescreen 16:9, 1920 by 1080 pixels.")
+    assert long["thumbnail_prompts"][0].endswith("Widescreen 16:9, 1280 by 720 pixels.")
+    assert creative.add_size({"format": "short", "image_prompts": ["x"]}) == creative.add_size(creative.add_size({"format": "short", "image_prompts": ["x"]}))
+
+
+def test_the_writer_prompt_states_the_image_size():
+    from studio.content import creative
+    assert "Vertical 9:16, 1080 by 1920 pixels." in creative.build_prompt("t", "c", "anime", [], format_="short")
+    assert "Widescreen 16:9, 1280 by 720 pixels." in creative.build_prompt("t", "c", "anime", [], format_="long")
+
+
+def test_wrong_shaped_images_are_reported_before_the_build(tmp_path):
+    vertical, wide = tmp_path / "01.png", tmp_path / "02.png"
+    Image.new("RGB", (540, 960), "red").save(vertical)
+    Image.new("RGB", (1600, 900), "blue").save(wide)
+    warn = build.image_shape_warnings([vertical, wide], 1080, 1920)
+    assert len(warn) == 1 and "02.png is 1600 by 900" in warn[0] and "1080 by 1920" in warn[0]
+    assert build.image_shape_warnings([vertical, wide], 1920, 1080) == ["01.png is 540 by 960; it will be cropped to 1920 by 1080"]

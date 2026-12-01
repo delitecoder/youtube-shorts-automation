@@ -117,3 +117,19 @@ def clean_voice(src: Path, dst: Path, keep_pause_s: float = 0.25, threshold_db: 
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", af, "-ar", "48000",
                     "-c:a", "pcm_s16le", str(dst)], check=True, timeout=600)
     return dst
+
+
+def image_shape_warnings(images: list[Path], width: int, height: int, tolerance: float = 0.05) -> list[str]:
+    """Images whose shape differs from the video's. They are cropped to fit, so the owner is told before the build."""
+    from PIL import Image
+    want = width / height
+    out = []
+    for img in images:
+        try:
+            with Image.open(img) as im:
+                w, h = im.size
+        except Exception:  # noqa: BLE001 - an unreadable image is reported by the build itself
+            continue
+        if abs(w / h - want) / want > tolerance:
+            out.append(f"{img.name} is {w} by {h}; it will be cropped to {width} by {height}")
+    return out
