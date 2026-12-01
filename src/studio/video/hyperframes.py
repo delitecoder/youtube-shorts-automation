@@ -108,6 +108,7 @@ NEW_CSS = """
 .flow{position:absolute;left:0;right:0;top:50%;height:820px;margin-top:-410px}
 .fnode{position:absolute;left:50%;margin-left:-230px;width:460px;height:112px;border:3px solid;border-radius:20px;background:rgba(10,14,32,.88);display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:40px;line-height:1.15;padding:0 24px}
 .packet{position:absolute;left:50%;margin-left:-16px;top:56px;width:32px;height:32px;border-radius:50%;box-shadow:0 0 28px currentColor}
+.compare .vs{z-index:20}
 """
 
 
@@ -248,7 +249,7 @@ def _visual(i: int, v: dict, t0: float, dur: float, accent: str, images: dict) -
                         for j, x in enumerate(ls))
         out = f'<div class="exploded">{parts}</div>'
         for j in range(n):
-            gap = (j - (n - 1) / 2) * 150
+            gap = (j - (n - 1) / 2) * 215
             js.append(f'tl.from("#{sid}s{j}",{{opacity:0,duration:0.3}},{t0 + 0.1:.3f});')
             js.append(f'tl.to("#{sid}s{j}",{{y:{gap:.0f},duration:0.8,ease:"power3.out"}},{t0 + 0.6 + j * 0.25:.3f});')
     elif k == "flow":                             # nodes down the screen; a packet travels from one to the next

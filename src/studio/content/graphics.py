@@ -121,7 +121,24 @@ def render(brief: dict, units: list[str], timings: list[dict], voice: Path, work
     else:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.0", "-i", str(body), "-frames:v", "1", str(thumb)], check=True)
     _join(parts, out)
+    _master(out)
     return {"video": out, "thumbnail": thumb, "engines": engines + ["ffmpeg"]}
+
+
+def _master(video: Path, lufs: float = -14.0, tp: float = -1.0) -> None:
+    """Final loudness step: two-pass EBU R128 to the owner's master (-14 LUFS, -1 dBTP). The voice mix is only -16 LUFS,
+    so without this the Short ships quiet. Video is copied untouched; only the audio is replaced."""
+    from studio.audio import mastering
+    src_wav = video.with_name(video.stem + ".src.wav")
+    out_wav = video.with_name(video.stem + ".mastered.wav")
+    tmp = video.with_name(video.stem + ".master.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-vn", "-ac", "2", "-ar", "48000", str(src_wav)], check=True)
+    mastering.normalize_two_pass(src_wav, out_wav, lufs=lufs, tp=tp, channels=2)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(out_wav), "-map", "0:v:0", "-map", "1:a:0",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(tmp)], check=True)
+    tmp.replace(video)
+    for f in (src_wav, out_wav):
+        f.unlink(missing_ok=True)
 
 
 def _thumb_size(fmt: str) -> tuple[int, int]:
