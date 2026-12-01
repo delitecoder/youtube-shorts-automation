@@ -485,13 +485,33 @@
       out.owner_edited = true;
       let note = "";
       if (out.visual_plan && window.StudioBrief) { try { const pr = window.StudioBrief.check(out, out.style || STYLE); if (pr.length) note = ` (check: ${pr[0]})`; } catch (e) { /* the check is advice only */ } }
-      await writeJsonByName(fileName, out, dayFolder);
+      await writeJsonByName(`brief-${fmt}.json`, out, dayFolder);   // the build reads this file
       msg("Saved your edits" + note); await loadBrief();
     });
     host.appendChild(save);
   }
+  // The voice script: one box with everything that is spoken. Saved to brief-<fmt>.json, which the build and the automatic voice read.
+  function voiceScriptCard(b, fmt) {
+    const scenes = Array.isArray(b.scenes) ? b.scenes : [];
+    const text = scenes.length ? scenes.map((s) => String(s.narration || "").trim()).join("\n\n") : (Array.isArray(b.narration) ? b.narration.join("\n\n") : String(b.narration || ""));
+    const card = el("div", "", "scenecard");
+    card.appendChild(el("div", `Voice script (${fmt === "short" ? "Short" : "Long video"})`, "title"));
+    card.appendChild(el("div", "This is what is spoken. Read it when you record, or Automatic voice says exactly this. Edit it, then save.", "sub"));
+    const t = document.createElement("textarea"); t.value = text; t.rows = Math.min(16, Math.max(6, text.split("\n").length + 2)); t.style.cssText = "width:100%;display:block;margin-top:8px;font:inherit"; t.setAttribute("aria-label", "Voice script");
+    const save = el("button", "Save voice script", "primary"); save.style.marginTop = "8px";
+    save.onclick = guard(async () => {
+      const full = t.value.trim(); if (!full) throw new Error("The script is empty");
+      const out = JSON.parse(JSON.stringify(b)), parts = full.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+      out.narration = full;
+      if (scenes.length && parts.length === scenes.length) out.scenes = scenes.map((s, i) => Object.assign({}, s, { narration: parts[i] }));
+      out.owner_edited = true;
+      await writeJsonByName(`brief-${fmt}.json`, out, dayFolder);
+      msg(scenes.length && parts.length !== scenes.length ? "Saved. The script has a different number of paragraphs than scenes, so scene lines were left as they were." : "Voice script saved"); await loadBrief();
+    });
+    card.appendChild(t); card.appendChild(save); return card;
+  }
   async function loadBrief() {
-    const box = $("dayBrief"); box.textContent = "";
+    const box = $("dayBrief"); box.textContent = ""; const vs = $("voiceScript"); if (vs) vs.textContent = "";
     const files = await findInFolder("", dayFolder);
     const have = (n) => files.some((f) => new RegExp("^" + String(n).padStart(2, "0") + "\\.").test(f.name) && f.mimeType.startsWith("image/"));
     const strs = (v) => (Array.isArray(v) ? v.map((x) => String(x)).filter((x) => x.trim()) : typeof v === "string" && v.trim() ? [v.trim()] : []);
@@ -499,6 +519,7 @@
     for (const fmt of ["short", "long"]) {
       const got = await readBrief(fmt); if (!got) continue; any = true;
       const { b, kind, name: briefName } = got, seo = b.seo || {}, vp = b.visual_plan;
+      if (vs) vs.appendChild(voiceScriptCard(b, fmt));
       const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${String(b.style).replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
       const editBtn = el("button", "Edit script and prompts", "quiet"); editBtn.style.marginBottom = "8px";
       const editBox = el("div"); editBox.hidden = true;
@@ -557,7 +578,7 @@
         const btn = el("button", "Make prompts detailed", "primary"); btn.onclick = guard(() => detailPrompts(fmt, b)); btn.style.marginTop = "12px";
         box.appendChild(el("p", "These are short prompts. Gemini can plan the video's look and write a detailed prompt for every scene.", "field-note")); box.appendChild(btn);
       }
-      const more = el("details", "", "more"); more.appendChild(el("summary", "Titles, hooks and script"));
+      const more = el("details", "", "more"); more.open = true; more.appendChild(el("summary", "Titles, hooks and script"));
       const inner = el("div");
       [["Title options", seo.title_options], ["Hooks", b.hooks], ["Script (read this when recording)", Array.isArray(b.narration) ? b.narration.join("\n\n") : b.narration]].forEach(([title, v]) => { const l = strs(v); if (l.length) inner.appendChild(copyBlock(title, l)); });
       more.appendChild(inner); box.appendChild(more);

@@ -586,3 +586,9 @@ def test_brief_save_does_not_replace_an_owner_edited_brief():
     import inspect
     from studio.cli.commands import content
     assert "owner_edited" in inspect.getsource(content.cmd_content_brief_save)
+
+
+def test_edited_voice_script_is_what_the_automatic_voice_reads():
+    from studio.content import creative
+    brief = {"narration": "Edited line one.\n\nEdited line two.", "scenes": [{"narration": "old a"}, {"narration": "old b"}]}
+    assert creative.narration_lines(brief) == ["Edited line one.", "Edited line two."]
