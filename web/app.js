@@ -317,7 +317,7 @@
   // ---------- Gemini (through /api/gemini; the key stays on Vercel)
   async function gemini(task, input) {
     const r = await fetch("api/gemini", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ task, input: String(input || "").slice(0, 4000), root: C.ROOT_FOLDER_ID }) });
+      body: JSON.stringify({ task, input: String(input || "").slice(0, task === "brief" ? 12000 : 4000), root: C.ROOT_FOLDER_ID }) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw new Error(j.error || `Gemini is unavailable (${r.status})`);
     return j.text || "";

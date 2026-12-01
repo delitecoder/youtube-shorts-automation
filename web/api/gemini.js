@@ -33,6 +33,33 @@ async function driveKey(auth, root) {
   try { return String((await media.json()).key || "").trim(); } catch (e) { return ""; }
 }
 
+// The model name is not fixed: Google retires models. Ask the API which Gemini models can generate text and use the newest
+// stable "flash" one (cached for an hour). GEMINI_MODEL in Vercel's environment overrides this.
+let modelCache = { name: "", at: 0 };
+const UNSUITABLE = /(lite|image|tts|live|audio|embedding|robotics|computer|thinking|exp|preview|latest|vision)/;
+async function pickModel(key, force) {
+  if (process.env.GEMINI_MODEL) return process.env.GEMINI_MODEL;
+  if (!force && modelCache.name && Date.now() - modelCache.at < 3600e3) return modelCache.name;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+    if (r.ok) {
+      const names = (((await r.json()).models) || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name).replace(/^models\//, ""));
+      const version = (n) => parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [0, "0"])[1]);
+      const stable = names.filter((n) => /^gemini-\d+(\.\d+)?-flash$/.test(n)).sort((a, b) => version(b) - version(a));
+      const pick = stable[0] || names.filter((n) => /^gemini-/.test(n) && /flash/.test(n) && !UNSUITABLE.test(n)).sort().pop() || names.filter((n) => /^gemini-/.test(n) && !UNSUITABLE.test(n)).sort().pop();
+      if (pick) { modelCache = { name: pick, at: Date.now() }; return pick; }
+    }
+  } catch (e) { /* fall back below */ }
+  return modelCache.name || DEFAULT_MODEL;
+}
+async function generate(key, model, prompt, cfg) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: cfg }),
+  });
+  return { r, j: await r.json().catch(() => ({})) };
+}
+
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
   const auth = req.headers.authorization || "";
@@ -57,19 +84,28 @@ module.exports = async (req, res) => {
   if (!key) { try { key = await driveKey(auth, body.root); } catch (e) { key = ""; } }
   if (!key) return res.status(503).json({ error: "Gemini is not set up yet. Open Settings and save your Gemini key." });
 
-  const prompt = make(String(body.input || "").slice(0, 4000));
-  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: body.task === "brief" ? { temperature: 0.8, maxOutputTokens: 8192, responseMimeType: "application/json" } : { temperature: 0.7, maxOutputTokens: 900 } }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const status = r.status === 429 ? 429 : 502;
-    const bad = r.status === 400 || r.status === 403;
-    return res.status(bad ? 400 : status).json({ error: r.status === 429 ? "Gemini's free limit is used up for now; try again later"
-      : bad ? "Gemini rejected the saved key. Save a valid key in Settings." : "Gemini could not answer right now" });
+  const isBrief = body.task === "brief";
+  const prompt = make(String(body.input || "").slice(0, isBrief ? 12000 : 4000));
+  const cfg = isBrief ? { temperature: 0.8, maxOutputTokens: 16384, responseMimeType: "application/json" } : { temperature: 0.7, maxOutputTokens: 900 };
+  let model = await pickModel(key, false);
+  let { r, j } = await generate(key, model, prompt, cfg);
+  const detail = (x) => String(((x || {}).error || {}).message || "").replace(/\s+/g, " ").slice(0, 200);
+  if (!r.ok && (r.status === 404 || /not found|not supported|no longer available|deprecated/i.test(detail(j)))) {
+    const next = await pickModel(key, true);          // the saved model name may be retired: look up what is available now
+    if (next && next !== model) { model = next; ({ r, j } = await generate(key, model, prompt, cfg)); }
   }
-  const text = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("").trim();
-  return res.status(200).json({ text: text || "Gemini returned no answer; try rephrasing." });
+  if (!r.ok) {
+    const d = detail(j), keyBad = r.status === 401 || r.status === 403 || /api key/i.test(d);
+    if (r.status === 429) return res.status(429).json({ error: "Gemini's free limit is used up for now; try again later" });
+    if (keyBad) return res.status(400).json({ error: "Gemini rejected the saved key. Save a valid key in Settings." });
+    return res.status(502).json({ error: `Gemini could not answer (error ${r.status}${d ? ": " + d : ""}).` });
+  }
+  const cand = (j.candidates || [])[0] || {};
+  const text = ((cand.content || {}).parts || []).map((p) => p.text || "").join("").trim();
+  if (!text) {
+    const why = (j.promptFeedback || {}).blockReason || cand.finishReason || "no reason given";
+    return res.status(502).json({ error: `Gemini declined to answer (${why}). Try rewording.` });
+  }
+  if (isBrief && cand.finishReason === "MAX_TOKENS") return res.status(502).json({ error: "Gemini ran out of room while writing the plan. Try again." });
+  return res.status(200).json({ text });
 };
