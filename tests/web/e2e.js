@@ -118,7 +118,9 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForFunction(() => document.getElementById("pipeline").textContent.includes("UPI payment"));
   check("production track lists upcoming days", (await page.locator("#pipeline .track").count()) >= 1);
   await page.waitForSelector("#claudeStatus:not([hidden])");
-  check("warns when Claude has not run for hours", (await page.getAttribute("#claudeStatus", "class")).includes("warn"));
+  // inside Claude's working hours (6:00 to 22:00 India time) a stale last run warns; outside them it does not
+  const istHour = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(), insideWindow = istHour >= 6 && istHour < 22;
+  check("warns when Claude has not run for hours (only during its working hours)", (await page.getAttribute("#claudeStatus", "class")).includes("warn") === insideWindow);
   await shot("1-home");
 
   // Home: on-demand request
