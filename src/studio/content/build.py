@@ -45,9 +45,16 @@ def _motion(kind: str, frames: int, w: int, h: int) -> str:
     return f"zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={FPS}"
 
 
+def _pick_motion(motions: list[str] | None, i: int) -> str:
+    """The planned camera move for image i, else the rotation. Unknown names fall back to the rotation."""
+    if motions and i < len(motions) and motions[i] in ("zoom_in", "zoom_out", "pan_left", "pan_right"):
+        return motions[i]
+    return MOTIONS[i % len(MOTIONS)]
+
+
 def build_video(images: list[Path], out: Path, narration: Path | None = None,
                 seconds_per_image: float = 4.0, width: int = 1920, height: int = 1080,
-                transition: float = 0.5) -> Path:
+                transition: float = 0.5, motions: list[str] | None = None) -> Path:
     if not images:
         raise ValueError("no images: add at least one image to the resource folder")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -70,7 +77,7 @@ def build_video(images: list[Path], out: Path, narration: Path | None = None,
     parts = []
     for i in range(n):
         parts.append(f"[{i}:v]scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},setsar=1,"
-                     f"{_motion(MOTIONS[i % len(MOTIONS)], frames, width, height)},"
+                     f"{_motion(_pick_motion(motions, i), frames, width, height)},"
                      f"trim=duration={length:.3f},setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
     last = "s0"
     for i in range(1, n):

@@ -112,24 +112,31 @@ STORY: follow the planned story_structure as a real story (setting, tension, tur
 - Storyboard top-level: "music": "curious|upbeat|calm|tense|fun" (mood of the whole video) and
   "thumbnail_text": 3–5 big words that make people click (true to the video).
 CREATIVE PACKAGE (owner content flow, rules.md section 11; English only; one video per format per day):
-- Return a JSON object "creative" next to the storyboard with exactly these keys:
-  - "format": "short" or "long".
-  - "seo": {"title_options": [3 titles, each 100 characters or fewer, the main keyword in the first 60],
-    "description": plain text, first two lines state the lesson, then chapters for long videos and the sources,
-    "tags": keywords (total 500 characters or fewer), "hashtags": for Shorts must include "#Shorts"}.
-  - "hooks": 3 viral openings. Each one is a claim or question that a viewer can check in the first 2 seconds.
-    Never use filler openers ("In today's fast-paced world", "Unlock the power", "dive into").
-  - "thumbnail_prompts": 3 image prompts for the thumbnail. Each has a different composition (close-up, split
-    screen, bold object), one big readable word or number at most, and the video's style. No real people's
-    likenesses unless the owner supplied them.
-  - "image_prompts": one per scene that needs a picture. "background_prompts": 1–3 for backgrounds.
-- The style is given by the owner's daily style choice; never use another style family.
-- Every image and background prompt ends with its size, and every thumbnail prompt with the thumbnail size:
-  Short "Vertical 9:16, 1080 by 1920 pixels."; long video "Widescreen 16:9, 1920 by 1080 pixels." (thumbnail 1280 by 720).
-  `content-brief-save` adds the size if it is missing, but write it yourself so the prompt reads complete.
-- Apply the owner's feedback notes (from learnings.json) to the hook, pacing and visuals.
-- Never invent numbers, quotes or dates. Every claim maps to research sources.
-- The creative package is checked by studio.content.creative.check_brief. A brief with problems is rewritten.
+Plan the whole video first, then write one detailed card per scene. Images are made by the owner in Google's Nano Banana
+(Gemini image model) from plain-English paragraphs; scenes 2 and on use scene 1 as the reference image, so the look must be one system.
+- Return one JSON object next to the storyboard with these keys (`studio.content.creative.check_v3` enforces them):
+  - "format": "short" or "long". "seo": {"title_options" (3, each 100 characters or fewer, main keyword in the first 60),
+    "description" (first two lines state the lesson, then chapters for long videos and the sources), "tags" (500 characters or fewer),
+    "hashtags" (Shorts must include "#Shorts")}. "hooks": 2 openings a viewer can check in the first 2 seconds, never filler
+    ("In today's fast-paced world", "Unlock the power", "dive into"). "narration": the full script. "storyboard": one entry per scene.
+  - "visual_plan" (Opus decides this once, before any prompt): "concept" (one sentence), "arc" (the mood of every scene, one entry per
+    scene), "style" {medium, lighting, line, texture, detail}, "palette" (3 to 5 of {name, hex "#RRGGBB"}), "recurring" (every character
+    or object that appears in more than one scene, as {name, description}; the description is copied WORD FOR WORD into every prompt that
+    uses it), "composition" (subject placement; keep the top 12% and bottom 18% of a vertical frame free for YouTube's interface),
+    "style_anchor" (one sentence of at least 20 characters that STARTS every scene prompt).
+  - "scenes": one card per storyboard scene: "n", "time", "purpose", "narration" (the line spoken), "shot" (framing, subject position,
+    foreground, middle, background, action, props, light direction), "motion" (zoom_in, zoom_out, pan_left or pan_right, chosen to suit
+    the composition: the build uses it), "continuity" (names from recurring used here), "prompt" (60 to 300 words: the style_anchor, then
+    subject, composition, background, lighting, the palette colours by name and hex, level of detail; no words or text in the picture),
+    "avoid" (one line: no text, no watermark, no extra limbs, no logos, no stock look).
+  - "thumbnail": exactly ONE {"prompt" (60 to 300 words, picture only, one focal point readable at phone size, room for the title words),
+    "title_words" (1 to 3 words the app adds on top), "why"}. Never several thumbnails, never text inside the picture.
+- Sizes: the prompt ends with its size, Short "Vertical 9:16, 1080 by 1920 pixels."; long "Widescreen 16:9, 1920 by 1080 pixels."
+  (thumbnail 1280 by 720). `content-brief-save` adds it if missing.
+- The style is given by the owner's daily style choice; never use another style family. Apply the owner's feedback notes and the channel
+  insights from `content-context`. Never invent numbers, quotes or dates; every claim maps to research sources.
+- Model routing: Opus writes the visual_plan; Sonnet writes the scene cards and thumbnail from it; Haiku runs the checks and fixes mechanical failures.
+- A brief with problems is returned with the list from `check_brief` and rewritten.
 
 3D SCENES (three.js, free, rendered on our server): use 1–2 per Short and 3–6 per long video
 for the moments a real 3D picture explains best:

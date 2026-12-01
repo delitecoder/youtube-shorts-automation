@@ -83,10 +83,21 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   page.on("dialog", (d) => d.accept());
   await page.setViewportSize({ width: 390, height: 844 });
   if (process.env.DARK) await page.emulateMedia({ colorScheme: "dark" });
-  await ctx.route("**/api/gemini", (r) => { const b = JSON.parse(r.request().postData()); calls.gemini = b; if (b.task === "brief") calls.briefCalls = (calls.briefCalls || 0) + 1;
-    const text = b.task === "title_description" ? "TITLE: Caching in 60 seconds\nDESCRIPTION: Why apps feel instant."
-      : b.task === "brief" ? "```json\n" + JSON.stringify({ title_options: ["How UPI settles"], hooks: ["Your payment is not lost."], thumbnail_prompts: ["a", "b", "c"], image_prompts: ["scene one", "scene two", "scene three"], background_prompts: ["bg"] }) + "\n```"
-      : "1. Why UPI says pending\n2. How OTPs arrive";
+  const ANCHOR = "Flat vector illustration in deep navy and warm amber with thick rounded outlines and soft grain";
+  const HERO = "a small round robot courier with a yellow antenna and a blue visor";
+  const pr = (extra = "") => `${ANCHOR}. ${HERO}. Colours: navy #1B2A49 and amber #FFB400. ${"detail ".repeat(70)}${extra}`.trim();
+  const v3Reply = (n) => ({ title_options: ["How CDNs work"], hooks: ["Your video loads from a box near you."],
+    storyboard: Array.from({ length: n }, (_, i) => ({ scene: i + 1, time: "0-6s", purpose: "x", dialogue: "Line " + (i + 1) })),
+    visual_plan: { concept: "A robot courier carries a packet.", arc: Array(n).fill("curious"), style: { medium: "vector" },
+      palette: [{ name: "navy", hex: "#1B2A49" }, { name: "amber", hex: "#FFB400" }, { name: "cream", hex: "#FFF4D6" }], recurring: [{ name: "courier", description: HERO }],
+      composition: "Subject in the middle third.", style_anchor: ANCHOR },
+    scenes: Array.from({ length: n }, (_, i) => ({ n: i + 1, time: "0-6s", purpose: "x", narration: "Line " + (i + 1), shot: "wide shot", motion: ["zoom_in", "pan_right", "zoom_out"][i % 3], continuity: ["courier"], prompt: pr(), avoid: "no text" })),
+    thumbnail: { prompt: pr("Bold single focal point."), title_words: "CDN FAST", why: "one clear object" } });
+  await ctx.route("**/api/gemini", (r) => { const b = JSON.parse(r.request().postData()); calls.gemini = b; if (b.task === "brief") { calls.briefCalls = (calls.briefCalls || 0) + 1; calls.briefInputs = (calls.briefInputs || []).concat([b.input]); }
+    let text;
+    if (b.task === "title_description") text = "TITLE: Caching in 60 seconds\nDESCRIPTION: Why apps feel instant.";
+    else if (b.task === "brief") text = calls.briefCalls === 1 ? JSON.stringify({ title_options: ["x"], scenes: [{ prompt: "too short" }] }) : "```json\n" + JSON.stringify(v3Reply(JSON.parse(b.input).storyboard && JSON.parse(b.input).storyboard.length ? JSON.parse(b.input).storyboard.length : 3)) + "\n```";
+    else text = "1. Why UPI says pending\n2. How OTPs arrive";
     return json(r, { text }); });
   const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: !!process.env.FULL }); } };
   const toast = async () => (await page.textContent("#toast")) || "";
@@ -158,8 +169,9 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images"));
   check("day shows what is still needed", (await page.textContent("#dayNeeds")).includes("voice"));
   const briefText = await page.textContent("#dayBrief");
-  check("a real Claude brief shows image prompts, thumbnail prompts, background prompts and the script", ["pixel globe", "pixel phonebook", "thumb one", "navy grid", "Caches store copies. They make apps fast."].every((t) => briefText.includes(t)));
-  check("the size is stated above the prompts and ends every prompt", briefText.includes("1080 by 1920 pixels (vertical 9:16)") && (briefText.match(/Vertical 9:16, 1080 by 1920 pixels\./g) || []).length >= 5);
+  check("an older brief still shows its image prompts, ONE thumbnail prompt and the script", ["pixel globe", "pixel phonebook", "thumb one", "Caches store copies. They make apps fast."].every((t) => briefText.includes(t)) && !briefText.includes("thumb two") && !briefText.includes("navy grid"));
+  check("an older brief offers to make its prompts detailed", await page.isVisible("#dayBrief >> text=Make prompts detailed"));
+  check("the size is stated above the prompts and ends every prompt", briefText.includes("1080 by 1920 pixels (vertical 9:16)") && (briefText.match(/Vertical 9:16, 1080 by 1920 pixels\./g) || []).length >= 3);
   check("image prompts come first, before the script", briefText.indexOf("pixel globe") < briefText.indexOf("Caches store copies. They make apps fast."));
   await shot("2-plan-day");
   const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -167,8 +179,16 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForFunction(() => !document.getElementById("dayShape").hidden);
   check("a square image on a Short day says it will be cropped to 1080 by 1920", (await page.textContent("#dayShape")).includes("cropped to 1080 by 1920"));
   await page.waitForFunction(() => document.getElementById("dayFiles").textContent.includes("voice.m4a"));
+  // per-video voice: switch to automatic
+  await page.click('#dayVoice [data-v="auto"]');
+  await page.waitForFunction(() => document.getElementById("recBlock").hidden);
+  const dayJson = Object.values(files).find((f) => f.name === "day.json");
+  check("the automatic voice switch hides recording and is saved for that day only", !!dayJson && JSON.parse(dayJson.body).voice === "auto" && !(await page.isVisible("#recStart")));
+  await page.click('#dayVoice [data-v="record"]');
+  await page.waitForFunction(() => !document.getElementById("recBlock").hidden);
+  check("switching back shows recording again", await page.isVisible("#recStart"));
   const dayFolder = Object.values(files).find((f) => f.name === "2026-12-05");
-  check("resources uploaded into resource/<date>/ in Drive", query(`'${dayFolder.id}' in parents`).filter((f) => !f.name.startsWith("brief")).length === 2);
+  check("resources uploaded into resource/<date>/ in Drive", query(`'${dayFolder.id}' in parents`).filter((f) => !f.name.startsWith("brief") && f.name !== "day.json").length === 2);
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("1 more image"));
 
   // Settings
@@ -214,14 +234,33 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.locator("#rows .item .grow", { hasText: "How CDNs work" }).click();
   await page.waitForSelector("#quickPromptsBtn");
   await page.click("#quickPromptsBtn");
-  await page.waitForFunction(() => document.getElementById("dayBrief").textContent.includes("Quick draft"));
+  await page.waitForFunction(() => document.getElementById("dayBrief").textContent.includes("The plan for this video"));
   const draftFile = Object.values(files).find((f) => f.name.startsWith("brief-draft-"));
-  check("image prompts appear at once as a quick draft saved to the day's Drive folder", !!draftFile && JSON.parse(draftFile.body).image_prompts.length === 3 && (await page.textContent("#dayBrief")).includes("scene one"));
+  const draft = draftFile && JSON.parse(draftFile.body);
+  check("an invalid first answer is retried and only a brief that passes the quality gates is saved", calls.briefCalls === 2 && !!draft && !!draft.visual_plan && draft.scenes.length === 3);
+  check("the draft keeps the old fields in step and has exactly one thumbnail", draft.image_prompts.length === 3 && draft.thumbnail_prompts.length === 1 && draft.background_prompts.length === 0);
+  const planText = await page.textContent("#dayBrief");
+  check("the screen shows the plan, a card per scene and ONE thumbnail with the size on every prompt", planText.includes("navy #1B2A49") && planText.includes("Scene 1 of 3") && planText.includes("Scene 3 of 3") &&
+    (planText.match(/Thumbnail \(picture only\)/g) || []).length === 1 && (planText.match(/Widescreen 16:9, 1920 by 1080 pixels\./g) || []).length >= 3 && planText.includes("Camera:"));
+  await shot("6-plan-detailed");
+  check("the tip about using scene 1 as the reference image is shown", planText.includes("attach it as the reference image"));
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("3 more images"));
   check("the draft counts toward what the day still needs", true);
   await page.setInputFiles("#dayUpload", [{ name: "01.png", mimeType: "image/png", buffer: Buffer.from("x") }]);
   await page.waitForFunction(() => document.getElementById("dayFiles").textContent.includes("01.png"));
+  await page.waitForFunction(() => document.getElementById("dayBrief").textContent.includes("01 uploaded"));
+  check("a scene's upload slot ticks when its image is uploaded and the others still ask", (await page.textContent("#dayBrief")).includes("Upload as 02"));
   check("images uploaded for the requested day are stored in Drive", Object.values(files).some((f) => f.name === "01.png" && f.parents.includes(Object.values(files).find((x) => x.name === reqDate).id)));
+
+  // An older one-line brief gets a planned, detailed rewrite
+  await page.click('nav [data-tab="plan"]');
+  await page.locator("#rows .item .grow", { hasText: "Caching" }).click();
+  await page.waitForSelector("#dayBrief >> text=Make prompts detailed");
+  await page.click("#dayBrief >> text=Make prompts detailed");
+  await page.waitForFunction(() => document.getElementById("dayBrief").textContent.includes("The plan for this video"));
+  const detail = Object.values(files).find((f) => f.name === "brief-detail-short.json");
+  check("Make prompts detailed rewrites an old brief from its storyboard into a planned one", !!detail && JSON.parse(detail.body).scenes.length === 2 && JSON.parse(calls.briefInputs.at(-1)).storyboard.length === 2 && JSON.parse(detail.body).narration === "Caches store copies. They make apps fast.");
+  check("the detailed prompts for a Short end with the vertical size", JSON.parse(detail.body).scenes.every((sc) => sc.prompt.endsWith("Vertical 9:16, 1080 by 1920 pixels.")));
 
   // Videos: publish flow
   const videos = Object.values(files).find((f) => f.name === "videos");
@@ -229,13 +268,22 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.click('nav [data-tab="videos"]');
   await page.waitForSelector("#publishList .sheet");
   const card = page.locator("#publishList .sheet").last();
+  // thumbnail maker: picture + title words drawn in the browser, saved as a JPEG
+  await card.locator("summary", { hasText: "Make a thumbnail with title words" }).click();
+  await card.locator('details input[type="file"]').setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: PNG1 });
+  await card.locator("details input").nth(1).fill("WHY CACHES WIN");
+  await card.locator("details").getByText("Middle").click();
+  await card.getByText("Save this thumbnail").click();
+  await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Thumbnail saved"));
+  const made = Object.values(files).find((f) => f.name.includes("thumbnail-") && f.name.endsWith(".jpg"));
+  check("the thumbnail maker saves a JPEG with the title words to Drive and sets it on the video", !!made && made.mimeType === "image/jpeg" && Object.values(JSON.parse(Object.values(files).find((f) => f.name === "queue.json").body).items)[0].thumbnail_id === made.id);
   await card.locator("input").nth(0).fill("Why caches make apps fast");
   await card.locator("textarea").fill("A short tour of caching.");
   await card.locator("input").nth(1).fill("cache, system design");
   const pre = await card.locator('input[type="datetime-local"]').inputValue();
   check("publish time is prefilled with the next future occurrence of the usual time", pre.length > 0 && new Date(pre) > new Date() && new Date(pre) - new Date() < 26 * 3600e3);
   await card.locator('input[type="datetime-local"]').fill("2030-01-01T10:00");
-  await card.locator('input[type="file"]').setInputFiles({ name: "thumb.png", mimeType: "image/png", buffer: Buffer.from("t") });
+  await card.locator('input[type="file"]').first().setInputFiles({ name: "thumb.png", mimeType: "image/png", buffer: Buffer.from("t") });
   await card.getByText("Suggest with Gemini").click();
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Filled in"));
   check("Gemini fills title and description", (await card.locator("input").nth(0).inputValue()) === "Caching in 60 seconds");

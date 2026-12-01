@@ -114,6 +114,7 @@
     c.appendChild(field("Tags (comma separated)", tags));
     c.appendChild(field("Publish at (your time)", when));
     c.appendChild(field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput));
+    c.appendChild(thumbMaker(it, editable));
 
     const row = S().el("div", "", "actions");
     row.style.marginTop = "10px";
@@ -235,6 +236,55 @@
     const r = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}&uploadType=media`,
       { method: "POST", headers: { Authorization: "Bearer " + S().token(), "Content-Type": blob.type || "image/png" }, body: blob });
     if (!r.ok) throw new Error(`thumbnail upload failed: ${r.status}`);
+  }
+
+  // Thumbnail maker: your picture + 1 to 3 title words, drawn on a canvas in the browser, saved as a JPEG to Drive.
+  function thumbMaker(it, editable) {
+    const det = S().el("details", "", "more");
+    det.appendChild(S().el("summary", "Make a thumbnail with title words"));
+    const fmt = /-long-/.test(it.name || "") ? "long" : "short";
+    const [W, H] = S().SIZES[fmt].thumbnail;
+    const pic = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
+    const words = Object.assign(document.createElement("input"), { value: String(it.title || "").split(/\s+/).slice(0, 3).join(" ").toUpperCase(), maxLength: 40, disabled: !editable });
+    const pos = S().el("div", "", "seg"); pos.setAttribute("role", "group"); pos.setAttribute("aria-label", "Where the words go");
+    let where = "top";
+    ["top", "middle", "bottom"].forEach((p) => { const b = S().el("button", p[0].toUpperCase() + p.slice(1)); b.setAttribute("aria-pressed", String(p === where));
+      b.onclick = () => { where = p; pos.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }; pos.appendChild(b); });
+    const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; canvas.style.cssText = "width:100%;max-width:320px;border-radius:12px;background:#111;display:none";
+    let img = null;
+    function draw() {
+      if (!img) return; canvas.style.display = "block";
+      const g = canvas.getContext("2d"), r = Math.max(W / img.width, H / img.height), dw = img.width * r, dh = img.height * r;
+      g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      const text = words.value.trim().toUpperCase(); if (!text) return;
+      let size = Math.min(W * 0.17, H * 0.14), lines = [];
+      for (;;) {                                     // wrap to 86% of the width, shrink until it fits
+        g.font = `800 ${size}px Poppins, system-ui, sans-serif`; lines = []; let cur = "";
+        for (const wd of text.split(/\s+/)) { const t = cur ? cur + " " + wd : wd; if (g.measureText(t).width > W * 0.86 && cur) { lines.push(cur); cur = wd; } else cur = t; }
+        lines.push(cur);
+        if (lines.every((l) => g.measureText(l).width <= W * 0.9) || size < 24) break; size *= 0.92;
+      }
+      g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = size * 0.2; g.strokeStyle = "#101426"; g.fillStyle = "#ffffff";
+      const lh = size * 1.08, total = lh * lines.length, cy = where === "top" ? H * 0.2 : where === "middle" ? H * 0.5 : H * 0.8;
+      lines.forEach((l, i) => { const y = cy - total / 2 + lh * (i + 0.5); g.strokeText(l, W / 2, y); g.fillText(l, W / 2, y); });
+    }
+    pic.onchange = () => { const f = pic.files[0]; if (!f) return; const im = new Image(); im.onload = () => { img = im; draw(); }; im.src = URL.createObjectURL(f); };
+    words.oninput = draw;
+    const save = S().el("button", "Save this thumbnail", "primary"); save.disabled = !editable;
+    save.onclick = () => guard(async () => {
+      if (!img) return S().msg("Choose your picture first.");
+      let blob = null;
+      for (const q of [0.92, 0.85, 0.75, 0.65]) { blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", q)); if (blob && blob.size < 1.9e6) break; }
+      const file = new File([blob], `thumbnail-${Date.now()}.jpg`, { type: "image/jpeg" });
+      const id = await uploadThumb(it.video_id, file);
+      await put(Object.assign({}, it, { thumbnail_id: id }), "thumbnail made");
+      S().msg("Thumbnail saved.");
+    });
+    det.appendChild(field("Your picture (" + W + " by " + H + " works best)", pic));
+    det.appendChild(field("Title words (1 to 3)", words));
+    det.appendChild(field("Where the words go", pos));
+    det.appendChild(canvas); det.appendChild(save);
+    return det;
   }
 
   async function uploadThumb(videoId, file) {

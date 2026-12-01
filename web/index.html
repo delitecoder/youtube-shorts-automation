@@ -118,6 +118,12 @@ label{display:block;font-size:13px;font-weight:500;color:var(--ink-2);margin:14p
 .figure span{font-size:13px;color:var(--ink-2)}
 
 pre{white-space:pre-wrap;background:var(--row);border-radius:var(--r-row);padding:12px;margin:6px 0;font:400 14px/1.5 var(--font);color:var(--ink)}
+.scenecard{background:var(--row);border-radius:var(--r-row);padding:14px;margin:12px 0}
+.scenecard>*+*{margin-top:8px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.swatch i{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);display:inline-block}
+details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:600;color:var(--ink-2);min-height:44px;display:flex;align-items:center}
 .need{background:var(--orange-50);color:var(--ink);border-radius:var(--r-row);padding:12px 14px}
 video{width:100%;border-radius:var(--r-row);background:var(--ink);max-height:68vh}
 .rec{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--coral);margin-right:6px}
@@ -220,7 +226,7 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
       <p class="sub">Files go to your Drive in resource/<span id="dayName"></span></p>
       <ol class="sub" id="daySteps" style="padding-left:20px;margin:4px 0">
         <li>Make your images from the prompts below, or use your own.</li>
-        <li>Record your voice or upload it.</li>
+        <li>Record your voice, upload it, or switch this video to the automatic voice.</li>
         <li>Claude builds the video at its next check and sends it to Videos.</li>
       </ol>
       <div id="dayNeeds"></div>
@@ -229,9 +235,13 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
       <h3>Your resources</h3>
       <ul class="list" id="dayFiles"></ul>
       <div><label for="dayUpload">Add images, voice or clips</label><input id="dayUpload" type="file" multiple accept="image/*,audio/*,video/*"></div>
-      <h3>Record your voice</h3>
-      <div class="actions"><button id="recStart">Start recording</button><button id="recStop" disabled>Stop and save</button></div>
-      <p class="field-note" id="recState">Pauses and silence are trimmed and the level is evened out when the video is built.</p>
+      <h3>Voice for this video</h3>
+      <div class="seg" id="dayVoice" role="group" aria-label="Voice for this video"><button data-v="record" aria-pressed="true">My recording</button><button data-v="auto" aria-pressed="false">Automatic voice</button></div>
+      <p class="field-note" id="dayVoiceNote"></p>
+      <div id="recBlock">
+        <div class="actions"><button id="recStart">Start recording</button><button id="recStop" disabled>Stop and save</button></div>
+        <p class="field-note" id="recState">Pauses and silence are trimmed and the level is evened out when the video is built.</p>
+      </div>
     </div>
     <div class="sheet"><ul class="list" id="rows"></ul></div>
   </section>
@@ -344,6 +354,7 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="insights.js"></script>
+<script src="briefcheck.js"></script>
 <script src="app.js"></script>
 <script src="publish.js"></script>
 </body>

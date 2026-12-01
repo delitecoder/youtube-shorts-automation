@@ -210,14 +210,17 @@
     const voice = files.some((f) => f.mimeType.startsWith("audio/") || /\.(webm|m4a|mp3|wav)$/i.test(f.name));
     let wanted = 0, hasBrief = false;
     for (const fmt of ["short", "long"]) {
-      const b = files.find((f) => f.name === `brief-${fmt}.json`) || files.find((f) => f.name === `brief-draft-${fmt}.json`);
+      const b = files.find((f) => f.name === `brief-${fmt}.json`) || files.find((f) => f.name === `brief-detail-${fmt}.json`) || files.find((f) => f.name === `brief-draft-${fmt}.json`);
       if (!b) continue;
       hasBrief = true;
-      try { wanted = Math.max(wanted, (JSON.parse(await (await fileBlob(b.id)).text()).image_prompts || []).length); } catch (e) {}
+      try { const j = JSON.parse(await (await fileBlob(b.id)).text()); wanted = Math.max(wanted, (j.image_prompts || []).length, (j.scenes || []).length); } catch (e) {}
     }
+    let dayVoice = ""; const dj = files.find((f) => f.name === "day.json");
+    if (dj) { try { dayVoice = JSON.parse(await (await fileBlob(dj.id)).text()).voice || ""; } catch (e) {} }
+    const voiceMode = dayVoice === "record" || dayVoice === "auto" ? dayVoice : settings.voice;
     const missing = [];
     if (hasBrief && images < Math.max(wanted, 1)) missing.push(`${Math.max(wanted, 1) - images} more image${Math.max(wanted, 1) - images === 1 ? "" : "s"} (name them 01, 02, …)`);
-    if (hasBrief && !voice && settings.voice !== "auto") missing.push("your voice recording");
+    if (hasBrief && !voice && voiceMode !== "auto") missing.push("your voice recording");
     return { hasBrief, images, wanted, voice, missing };
   }
   async function loadNeeds() {
@@ -398,7 +401,7 @@
     dayDate = r.date; dayFolder = await ensureFolder(r.date, folders.resource);
     dayMeta = { title: r.title || "", body: r.body || "", format: r.format || settings.default_format || "short" };
     $("dayPanel").hidden = false; $("dayTitle").textContent = `${r.title}, ${fmtD(r.date)}`; $("dayName").textContent = r.date;
-    await Promise.all([loadDayFiles(), loadBrief()]);
+    await Promise.all([loadDayFiles(), loadBrief(), loadDayVoice()]);
     await renderDayNeeds();
     $("dayPanel").scrollIntoView({ behavior: "smooth" });
   }
@@ -442,53 +445,129 @@
     } catch (e) { /* not a readable image: the build reports it */ }
     return "";
   }
+  const MOTION_LABEL = { zoom_in: "slow zoom in", zoom_out: "slow zoom out", pan_left: "pan left", pan_right: "pan right" };
+  const isHex = (v) => /^#[0-9a-f]{6}$/i.test(String(v));
+  async function readBrief(fmt) {
+    // a researched brief first, then a Gemini detailed rewrite, then the quick draft; prefer one that has a visual plan
+    const found = [];
+    for (const [name, kind] of [[`brief-${fmt}.json`, "claude"], [`brief-detail-${fmt}.json`, "detail"], [`brief-draft-${fmt}.json`, "draft"]]) {
+      const b = (await readJsonByName(name, null, dayFolder)).data; if (b) found.push({ b, kind });
+    }
+    return found.find((x) => x.b.visual_plan) || found[0] || null;
+  }
   async function loadBrief() {
     const box = $("dayBrief"); box.textContent = "";
-    let found = false;
+    const files = await findInFolder("", dayFolder);
+    const have = (n) => files.some((f) => new RegExp("^" + String(n).padStart(2, "0") + "\\.").test(f.name) && f.mimeType.startsWith("image/"));
+    const strs = (v) => (Array.isArray(v) ? v.map((x) => String(x)).filter((x) => x.trim()) : typeof v === "string" && v.trim() ? [v.trim()] : []);
+    let any = false;
     for (const fmt of ["short", "long"]) {
-      let b = (await readJsonByName(`brief-${fmt}.json`, null, dayFolder)).data, draft = false;
-      if (!b) { b = (await readJsonByName(`brief-draft-${fmt}.json`, null, dayFolder)).data; draft = !!b; }
-      if (!b) continue;
-      found = true;
-      const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${b.style.replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
-      if (draft) box.appendChild(el("p", "Quick draft from Gemini. Claude replaces it with a researched version at its next run.", "field-note"));
-      const seo = b.seo || {};
-      // Claude's briefs and Gemini's drafts differ slightly in shape: accept text or a list everywhere, show what is there.
-      const strs = (v) => (Array.isArray(v) ? v.map((x) => String(x)).filter((x) => x.trim()) : typeof v === "string" && v.trim() ? [v.trim()] : []);
-      const add = (title, v, kind) => { const l = strs(v).map((x) => (kind ? withSize(x, fmt, kind) : x)); if (l.length) box.appendChild(copyBlock(title, l)); };
+      const got = await readBrief(fmt); if (!got) continue; any = true;
+      const { b, kind } = got, seo = b.seo || {}, vp = b.visual_plan;
+      const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${String(b.style).replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
+      if (kind === "draft") box.appendChild(el("p", "Quick draft from Gemini. Claude replaces it with a researched version at its next run.", "field-note"));
       const [iw, ih] = SIZES[fmt].image, [tw, th] = SIZES[fmt].thumbnail;
-      box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). Thumbnail: ${tw} by ${th}. A different shape gets cropped.`, "need"));
-      add("Scene image prompts (name your files 01, 02, … in this order)", b.image_prompts, "image");
-      add("Thumbnail image prompts", b.thumbnail_prompts, "thumbnail");
-      add("Background prompts", b.background_prompts, "image");
-      add("Title options", seo.title_options);
-      add("Hooks", b.hooks);
-      const script = Array.isArray(b.narration) ? b.narration.join("\n\n") : typeof b.narration === "string" ? b.narration : "";
-      add("Script (read this when recording)", script);
+      box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). A different shape gets cropped.`, "need"));
+      if (vp) {
+        const plan = el("div", "", "scenecard");
+        plan.appendChild(el("div", "The plan for this video", "title"));
+        if (vp.concept) plan.appendChild(el("div", String(vp.concept)));
+        const sw2 = el("div", "", "swatches");
+        (Array.isArray(vp.palette) ? vp.palette : []).filter((c) => c && isHex(c.hex)).forEach((c) => { const s = el("span", `${c.name} ${c.hex}`, "swatch"); const i = el("i"); i.style.background = c.hex; s.prepend(i); sw2.appendChild(s); });
+        plan.appendChild(sw2);
+        if (vp.style_anchor) plan.appendChild(el("div", "Look: " + vp.style_anchor, "sub"));
+        if (vp.composition) plan.appendChild(el("div", "Composition: " + vp.composition, "sub"));
+        const cards = Array.isArray(b.scenes) ? b.scenes : [];
+        if (cards.length) plan.appendChild(el("div", "Camera: " + cards.map((sc, i) => `${i + 1} ${MOTION_LABEL[sc.motion] || "slow zoom"}`).join(", "), "sub"));
+        box.appendChild(plan);
+        box.appendChild(el("p", "Tip: make scene 1 first. In Nano Banana, attach it as the reference image for the other scenes and write \"same style and characters as the reference\". That keeps every scene looking like one video.", "field-note"));
+        const copyAll = el("button", "Copy all scene prompts", "quiet");
+        copyAll.onclick = () => navigator.clipboard.writeText(cards.map((sc, i) => `Scene ${i + 1}\n${withSize(String(sc.prompt || ""), fmt, "image")}\nAvoid: ${sc.avoid || ""}`).join("\n\n")).then(() => msg("Copied all prompts"), () => msg("Copy didn't work"));
+        box.appendChild(copyAll);
+        cards.forEach((sc, i) => {
+          const n = i + 1, card = el("div", "", "scenecard"), head = el("div", "", "item");
+          head.appendChild(el("div", `Scene ${n} of ${cards.length}`, "title"));
+          head.appendChild(have(n) ? el("span", `${String(n).padStart(2, "0")} uploaded`, "chip ok") : el("span", `Upload as ${String(n).padStart(2, "0")}`, "chip"));
+          card.appendChild(head);
+          if (sc.narration) card.appendChild(el("div", `Spoken: ${sc.narration}`, "sub"));
+          if (sc.shot) card.appendChild(el("div", `Shot: ${sc.shot}`, "sub"));
+          card.appendChild(el("div", `Camera: ${MOTION_LABEL[sc.motion] || "slow zoom"}`, "sub"));
+          const text = `${withSize(String(sc.prompt || ""), fmt, "image")}\n\nAvoid: ${sc.avoid || "text, watermarks, extra limbs, logos"}`;
+          card.appendChild(el("pre", text));
+          const cb = el("button", "Copy prompt", "quiet"); cb.setAttribute("aria-label", `Copy the prompt for scene ${n}`);
+          cb.onclick = () => navigator.clipboard.writeText(text).then(() => msg("Copied"), () => msg("Copy didn't work; select the text instead"));
+          card.appendChild(cb); box.appendChild(card);
+        });
+        const thumb = b.thumbnail && b.thumbnail.prompt ? b.thumbnail : (Array.isArray(b.thumbnail_prompts) && b.thumbnail_prompts[0] ? { prompt: b.thumbnail_prompts[0] } : null);
+        if (thumb) {
+          const card = el("div", "", "scenecard");
+          card.appendChild(el("div", "Thumbnail (picture only)", "title"));
+          if (thumb.why) card.appendChild(el("div", thumb.why, "sub"));
+          const ttext = `${withSize(String(thumb.prompt), fmt, "thumbnail")}\n\nNo text, no watermark.`;
+          card.appendChild(el("pre", ttext));
+          card.appendChild(el("div", `Make it ${tw} by ${th} pixels. ${thumb.title_words ? `The app adds "${thumb.title_words}" on top when you set the thumbnail in Videos.` : "Add the title words in Videos."}`, "sub"));
+          const cb = el("button", "Copy prompt", "quiet"); cb.onclick = () => navigator.clipboard.writeText(ttext).then(() => msg("Copied"), () => msg("Copy didn't work"));
+          card.appendChild(cb); box.appendChild(card);
+        }
+      } else {
+        // an older brief: one-line prompts. Offer a detailed, planned rewrite.
+        const addList = (title, v, k) => { const l = strs(v).map((x) => (k ? withSize(x, fmt, k) : x)); if (l.length) box.appendChild(copyBlock(title, l)); };
+        addList("Scene image prompts (name your files 01, 02, … in this order)", b.image_prompts, "image");
+        addList("Thumbnail prompt", (b.thumbnail_prompts || []).slice(0, 1), "thumbnail");
+        const btn = el("button", "Make prompts detailed", "primary"); btn.onclick = guard(() => detailPrompts(fmt, b)); btn.style.marginTop = "12px";
+        box.appendChild(el("p", "These are short prompts. Gemini can plan the video's look and write a detailed prompt for every scene.", "field-note")); box.appendChild(btn);
+      }
+      const more = el("details", "", "more"); more.appendChild(el("summary", "Titles, hooks and script"));
+      const inner = el("div");
+      [["Title options", seo.title_options], ["Hooks", b.hooks], ["Script (read this when recording)", Array.isArray(b.narration) ? b.narration.join("\n\n") : b.narration]].forEach(([title, v]) => { const l = strs(v); if (l.length) inner.appendChild(copyBlock(title, l)); });
+      more.appendChild(inner); box.appendChild(more);
     }
-    if (!found) {
-      box.appendChild(el("div", "Claude writes the researched script and image prompts at its next hourly check. Want prompts right now?", "empty"));
+    if (!any) {
+      box.appendChild(el("div", "Claude writes the researched plan and image prompts at its next hourly check. Want prompts right now?", "empty"));
       const b = el("button", "Get image prompts now", "primary"); b.id = "quickPromptsBtn";
       b.onclick = guard(quickPrompts); box.appendChild(b);
     }
   }
   async function hasGeminiKey() { return (await findInFolder("gemini_key.json", C.ROOT_FOLDER_ID)).length > 0; }
-  // Quick draft: Gemini writes image, thumbnail and background prompts for this topic right away.
+  // Gemini plans the video and writes one detailed card per scene. The result must pass the same gates as Claude's brief
+  // (one automatic retry that names the problems); only a brief that passes is saved.
+  async function generateBrief(fmt, source) {
+    const STYLE = "flat_vector_editorial";
+    let problems = [], j = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const input = JSON.stringify(Object.assign({ topic: dayMeta.title, notes: dayMeta.body, format: fmt }, source || {}, problems.length ? { problems } : {}));
+      const raw = await gemini("brief", input);
+      try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { problems = ["the reply was not valid JSON"]; continue; }
+      j.format = fmt;
+      problems = window.StudioBrief.check(j, STYLE);
+      if (!problems.length) break;
+    }
+    if (problems.length) throw new Error("Gemini's plan didn't pass the quality checks (" + problems.slice(0, 2).join("; ") + "). Try again, or wait for Claude's version.");
+    const seo = { title_options: (j.title_options || []).map(String).slice(0, 3) };
+    const out = window.StudioBrief.finalize(Object.assign({}, j, { seo, hooks: (j.hooks || []).map(String).slice(0, 3), style: STYLE }));
+    return out;
+  }
   async function quickPrompts() {
     if (!dayFolder) return msg("Open a day first.");
     if (!(await hasGeminiKey())) return msg("Save your Gemini key in Settings to get prompts now. Claude's version still arrives at its next run.");
-    const b = $("quickPromptsBtn"); if (b) { b.disabled = true; b.textContent = "Writing prompts…"; }
+    const b = $("quickPromptsBtn"); if (b) { b.disabled = true; b.textContent = "Planning your video…"; }
     try {
-      const fmt = dayMeta.format || "short";
-      const raw = await gemini("brief", JSON.stringify({ topic: dayMeta.title, notes: dayMeta.body, format: fmt }));
-      let j; try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("Gemini's answer wasn't usable. Try again."); }
-      const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 600)).slice(0, 20) : []);
-      const draft = { format: fmt, draft: true, size: sizePhrase(fmt), seo: { title_options: list(j.title_options).slice(0, 3) }, hooks: list(j.hooks).slice(0, 3),
-        thumbnail_prompts: list(j.thumbnail_prompts).slice(0, 3), image_prompts: list(j.image_prompts), background_prompts: list(j.background_prompts).slice(0, 3) };
-      if (!draft.image_prompts.length) throw new Error("Gemini's answer had no image prompts. Try again.");
-      await writeJsonByName(`brief-draft-${fmt}.json`, draft, dayFolder);
-      await loadBrief(); await renderDayNeeds(); msg("Prompts ready. Make your images, then upload them below.");
+      const fmt = dayMeta.format || "short", out = await generateBrief(fmt, null);
+      out.draft = true;
+      await writeJsonByName(`brief-draft-${fmt}.json`, out, dayFolder);
+      await loadBrief(); await renderDayNeeds(); msg("Your plan and prompts are ready. Make your images, then upload them below.");
     } finally { const b2 = $("quickPromptsBtn"); if (b2) { b2.disabled = false; b2.textContent = "Get image prompts now"; } }
+  }
+  async function detailPrompts(fmt, old) {
+    if (!(await hasGeminiKey())) return msg("Save your Gemini key in Settings to make prompts detailed.");
+    msg("Planning the video and writing detailed prompts…");
+    const src = { storyboard: old.storyboard || [], narration: Array.isArray(old.narration) ? old.narration.join(" ") : old.narration || "",
+      short_prompts: old.image_prompts || [] };
+    const out = await generateBrief(fmt, src);
+    out.seo = Object.assign({}, old.seo || {}, { title_options: (old.seo && old.seo.title_options) || out.seo.title_options });
+    out.hooks = old.hooks || out.hooks; if (old.narration) out.narration = old.narration;
+    await writeJsonByName(`brief-detail-${fmt}.json`, out, dayFolder);
+    await loadBrief(); await renderDayNeeds(); msg("Detailed prompts ready.");
   }
   async function uploadDayFiles(files) {
     if (!dayFolder) return;
@@ -499,8 +578,26 @@
       const w = await shapeWarning(f, dayMeta.format || "short"); if (w) warns.push(w);
     }
     $("dayUpload").value = "";
+    loadBrief().catch(() => {});
     if (warns.length) { const sh = $("dayShape"); sh.textContent = warns.join(" "); sh.hidden = false; } else $("dayShape").hidden = true;
     msg(warns.length ? "Uploaded, but check the image size." : "Uploaded to your Drive"); await loadDayFiles(); await renderDayNeeds();
+  }
+  // Voice for THIS video: stored in resource/<date>/day.json; beats the global Settings choice.
+  async function loadDayVoice() {
+    const d = (await readJsonByName("day.json", {}, dayFolder)).data || {};
+    const mode = d.voice === "record" || d.voice === "auto" ? d.voice : (settings.voice === "auto" ? "auto" : "record");
+    applyDayVoice(mode);
+  }
+  function applyDayVoice(mode) {
+    $("dayVoice").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === mode)));
+    $("recBlock").hidden = mode === "auto";
+    $("dayVoiceNote").textContent = mode === "auto" ? "Claude will make the voice from the script. You don't need to record anything." : "Record your voice below or upload a voice file.";
+  }
+  async function setDayVoice(mode) {
+    const d = (await readJsonByName("day.json", {}, dayFolder)).data || {};
+    await writeJsonByName("day.json", Object.assign({}, d, { voice: mode }), dayFolder);
+    applyDayVoice(mode); await renderDayNeeds();
+    msg(mode === "auto" ? "This video will use the automatic voice." : "This video will use your recording.");
   }
   let rec = null, chunks = [];
   async function recStart() {
@@ -762,7 +859,7 @@
   }
 
   window.Studio = {
-    api, msg, el, fmtT, empty, guard, token: () => token, folders: () => folders, settings: () => settings,
+    api, msg, el, fmtT, empty, guard, SIZES, token: () => token, folders: () => folders, settings: () => settings,
     readJsonByName, writeJsonByName, uploadNew, findInFolder, ensureFolder, fileBlob, openPlayer, archiveSweep, trashVideo, gemini,
     DRIVE, UPLOAD,
   };
@@ -781,6 +878,7 @@
   $("dayClose").onclick = () => ($("dayPanel").hidden = true);
   $("dayUpload").onchange = guard((e) => uploadDayFiles(Array.from(e.target.files)));
   $("recStart").onclick = guard(recStart);
+  $("dayVoice").querySelectorAll("button").forEach((b) => (b.onclick = guard(() => setDayVoice(b.dataset.v))));
   $("recStop").onclick = guard(recStop);
   $("playerClose").onclick = () => { $("playerCard").hidden = true; $("player").pause(); };
   $("fSave").onclick = guard(saveFeedback);

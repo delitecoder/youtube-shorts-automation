@@ -34,7 +34,7 @@ function call(body, headers = { authorization: "Bearer good" }, method = "POST")
   r = await call({ task: "ask", input: "hi", root: "../etc/passwd" });
   check("a malformed folder id is ignored", r.code === 503 && geminiCalls.length === 0);
   r = await call({ task: "brief", input: JSON.stringify({ topic: "UPI" }), root: ROOT });
-  check("brief task asks Gemini for JSON only", r.code === 200 && geminiCalls.at(-1).body.generationConfig.responseMimeType === "application/json" && geminiCalls.at(-1).body.contents[0].parts[0].text.includes("image_prompts"));
+  check("brief task asks Gemini for JSON only", r.code === 200 && geminiCalls.at(-1).body.generationConfig.responseMimeType === "application/json" && ["visual_plan", "style_anchor", "recurring", "Exactly one thumbnail", "Nano Banana"].every((k) => geminiCalls.at(-1).body.contents[0].parts[0].text.includes(k)));
   r = await call({ task: "ask", input: "hi", root: ROOT });
   check("other tasks are not forced to JSON", !geminiCalls.at(-1).body.generationConfig.responseMimeType);
   r = await call({ task: "nope", input: "x", root: ROOT });

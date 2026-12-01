@@ -41,5 +41,5 @@ def test_good_request_passes_and_each_block_is_reported():
 
 def test_storywriter_prompt_names_the_keys_the_checker_reads():
     prompt = (ROOT / ".claude" / "agents" / "storywriter.md").read_text(encoding="utf-8")
-    for key in ("title_options", "hooks", "thumbnail_prompts", "hashtags", "#Shorts", "image_prompts"):
+    for key in ("title_options", "hooks", "hashtags", "#Shorts", "visual_plan", "style_anchor", "recurring", "scenes", "continuity", "thumbnail", "Nano Banana", "check_v3"):
         assert key in prompt, key

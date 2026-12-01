@@ -74,6 +74,9 @@ def cmd_content_status(ctx: Ctx, a) -> int:
     pending = [f["name"] for f in (dr.list_files(req) if req else [])
                if dr.read_json_id(f["id"], {}).get("status") == "pending"]
     cfg_settings = st.load(dr.read_json("settings.json", {}))
+    from studio.content import creative as _cr
+    day_json = dr.read_json("day.json", {}, day_folder) if day_folder else {}
+    voice_choice = day_json.get("voice") if day_json.get("voice") in ("record", "auto") else cfg_settings["voice"]
     from studio.content.queue import IST
     in_window = st.in_run_window(cfg_settings, datetime.now(IST))
     nxt = _next_step(row, briefs, images, audio, made, pending)
@@ -82,7 +85,7 @@ def cmd_content_status(ctx: Ctx, a) -> int:
                f"{', weekdays only' if cfg_settings['run_weekdays_only'] else ''}): stop now")
     out({"ok": True, "date": d, "row": row and {"title": row.title, "content": row.content},
          "sheet_problems": problems, "resources": {"images": images, "audio": audio, "briefs": briefs},
-         "videos": made, "pending_requests": pending, "in_window": in_window,
+         "videos": made, "pending_requests": pending, "in_window": in_window, "voice": voice_choice,
          "settings": cfg_settings, "next": nxt})
     return 0
 
@@ -127,12 +130,12 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
     from studio.content import creative
     brief = json.loads(Path(a.file).read_text(encoding="utf-8"))
     brief.setdefault("format", a.format)
-    problems = creative.check_brief(brief, a.style, a.previous_style)
+    problems = creative.check_brief(brief, a.style, a.previous_style, require_v3=True)
     if problems:
         out({"ok": False, "problems": problems})
         return 2
     brief["style"] = a.style
-    brief = creative.add_size(brief)                 # every prompt ends with its image size
+    brief = creative.finalize(brief)                 # every prompt ends with its size; image_prompts follow the scene cards
     dr = _drive(ctx)
     res = dr.folder("resource")
     day = dr.folder(_day(a), res)
@@ -210,7 +213,7 @@ def cmd_content_request_claim(ctx: Ctx, a) -> int:
 
 # ---------------------------------------------------------------- build
 def cmd_content_build(ctx: Ctx, a) -> int:
-    from studio.content import build, settings as st
+    from studio.content import build, creative, settings as st
     from studio.content.drive_io import load_config
     d = _day(a)
     cfg = load_config()
@@ -232,18 +235,23 @@ def cmd_content_build(ctx: Ctx, a) -> int:
         out({"ok": False, "error": "no images in the resource folder"})
         return 2
     settings = st.load(dr.read_json("settings.json", {}))
+    day_voice = (dr.read_json("day.json", {}, day) or {}).get("voice")      # this video's own choice beats the global setting
     voice = None
-    if audio:
-        voice = build.clean_voice(audio[0], work / "voice_clean.wav")
-    elif settings["voice"] == "auto":
-        voice = _auto_voice(ctx, brief, work)
+    used_auto = False
+    if day_voice == "auto":
+        voice, used_auto = _auto_voice(ctx, brief, work), True             # this video was switched to automatic: use it even if a recording exists
+    elif audio:
+        voice = build.clean_voice(audio[0], work / "voice_clean.wav")      # a recording the owner made always beats the global setting
+    elif day_voice != "record" and settings["voice"] == "auto":
+        voice, used_auto = _auto_voice(ctx, brief, work), True
     if voice is None:
-        out({"ok": False, "error": "no voice: record narration in the app, or set voice to Automatic"})
+        out({"ok": False, "error": "no voice: record narration in the app, or switch this video's voice to Automatic"})
         return 2
     title = (brief.get("seo", {}).get("title_options") or [a.title or d])[0]
     shape_warnings = build.image_shape_warnings(images, w, h)
+    motions = [creative.motion_for(sc, i) for i, sc in enumerate(creative.scene_cards(brief))] or None
     mp4 = build.build_video(images, work / f"{d}-{a.format}-{_slug(title)}.mp4", narration=voice,
-                            width=w, height=h)
+                            width=w, height=h, motions=motions)
     dur, size = build.duration_seconds(mp4), build.video_size(mp4)
     if size != (w, h) or dur <= 0:
         out({"ok": False, "error": f"QC failed: size {size}, duration {dur:.1f}s"})
@@ -270,7 +278,8 @@ def cmd_content_build(ctx: Ctx, a) -> int:
 
     vid = _write(ctx, f"upload {mp4.name} to videos/ and queue it", upload_and_queue)
     out({"ok": True, "video": mp4.name, "duration_s": round(dur, 1), "size": size, "drive_id": vid,
-         "voice": "recorded (cleaned)" if audio else "automatic (Kokoro)", "image_warnings": shape_warnings,
+         "voice": "automatic (Kokoro)" if used_auto else "recorded (cleaned)", "image_warnings": shape_warnings,
+         "motions": motions or [],
          "dry_run": ctx.s.dry_run})
     return 0
 

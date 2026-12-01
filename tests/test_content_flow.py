@@ -61,13 +61,20 @@ def test_settings_defaults_and_validation():
 def test_style_never_repeats_previous_or_earlier():
     history = []
     day = date(2026, 12, 1)
-    for _ in range(len(style.STYLES)):
+    pool = style.allowed()
+    for _ in range(len(pool)):
         s = style.pick_style(day, history)
-        assert s not in {h[1] for h in history}
+        assert s not in {h[1] for h in history} and s not in style.PHOTO_STYLES
         history.append((day, s))
         day += timedelta(days=1)
     with pytest.raises(style.NoFreshStyle):
         style.pick_style(day, history)
+
+
+def test_photographic_styles_are_opt_in_and_every_style_has_a_recipe():
+    assert not set(style.allowed()) & style.PHOTO_STYLES and set(style.PHOTO_STYLES) <= set(style.allowed(True))
+    assert all(style.recipe(s)["look"] and style.recipe(s)["rules"] for s in style.STYLES)
+    assert len(style.allowed()) >= 12
 
 
 def test_style_is_deterministic_for_a_day():
@@ -238,12 +245,12 @@ def test_good_brief_passes_and_style_rules_apply():
 
 
 def test_brief_catches_seo_and_thumbnail_problems():
-    bad = _brief(seo={"title_options": ["x" * 101], "description": "", "tags": [], "hashtags": ["#tech"]},
-                 thumbnail_prompts=["only one"])
+    bad = _brief(seo={"title_options": ["x" * 101], "description": "", "tags": [], "hashtags": ["#tech"]}, thumbnail_prompts=[])
     problems = creative.check_brief(bad, "anime")
     assert any("over 100" in p for p in problems)
     assert any("#Shorts" in p for p in problems)
-    assert any("thumbnail prompts" in p for p in problems)
+    assert any("thumbnail prompt" in p for p in problems)
+    assert not any("thumbnail" in p for p in creative.check_brief(_brief(thumbnail_prompts=["one is enough"]), "anime"))
 
 
 def test_brief_rejects_filler_and_unknown_style():
@@ -254,7 +261,7 @@ def test_brief_rejects_filler_and_unknown_style():
 
 def test_build_prompt_includes_style_and_owner_notes():
     p = creative.build_prompt("Caches", "They store copies", "anime", ["Slow intro"])
-    assert "anime" in p and "Slow intro" in p and "thumbnail_prompts" in p
+    assert "anime" in p and "Slow intro" in p and "thumbnail {" in p
 
 
 # ---------- voice setting, video sizes, scene timing
@@ -434,3 +441,142 @@ def test_wrong_shaped_images_are_reported_before_the_build(tmp_path):
     warn = build.image_shape_warnings([vertical, wide], 1080, 1920)
     assert len(warn) == 1 and "02.png is 1600 by 900" in warn[0] and "1080 by 1920" in warn[0]
     assert build.image_shape_warnings([vertical, wide], 1920, 1080) == ["01.png is 540 by 960; it will be cropped to 1920 by 1080"]
+
+
+# ---------- brief v3: a planned video with one detailed card per scene and one thumbnail
+ANCHOR = "Flat vector illustration in deep navy and warm amber with thick rounded outlines and soft grain"
+HERO = "a small round robot courier with a yellow antenna and a blue visor"
+
+
+def _prompt(extra="", n=70):
+    body = " ".join(["detail"] * n)
+    return f"{ANCHOR}. {HERO}. Colours: navy #1B2A49 and amber #FFB400. {body} {extra}".strip()
+
+
+def _v3(**over):
+    b = {"format": "short", "seo": {"title_options": ["T"], "description": "d", "tags": ["a"], "hashtags": ["#Shorts"]}, "hooks": ["h"],
+         "storyboard": [{"scene": 1, "dialogue": "A."}, {"scene": 2, "dialogue": "B."}],
+         "visual_plan": {"concept": "A robot courier carries a packet across the internet.", "arc": ["curious", "relieved"],
+                         "style": {"medium": "vector"}, "palette": [{"name": "navy", "hex": "#1B2A49"}, {"name": "amber", "hex": "#FFB400"}, {"name": "cream", "hex": "#FFF4D6"}],
+                         "recurring": [{"name": "courier", "description": HERO}], "composition": "Subject in the middle third; top and bottom free.",
+                         "style_anchor": ANCHOR},
+         "scenes": [{"n": i, "time": "0-6s", "purpose": "hook", "narration": "Line.", "shot": "wide shot", "motion": "zoom_in",
+                     "continuity": ["courier"], "prompt": _prompt(), "avoid": "no text"} for i in (1, 2)],
+         "thumbnail": {"prompt": _prompt("Bold single focal point.", 70), "title_words": "IP ADDRESS", "why": "one clear object"}}
+    b.update(over)
+    return b
+
+
+def test_a_planned_brief_passes_the_gates():
+    assert creative.check_v3(_v3()) == []
+    assert creative.check_brief(_v3(), "pixel_art", require_v3=True) == []
+
+
+def test_old_style_brief_is_rejected_when_a_plan_is_required():
+    old = {"format": "short", "image_prompts": ["x"], "thumbnail_prompts": ["y"]}
+    assert any("visual_plan is missing" in p for p in creative.check_v3(old))
+
+
+def test_thin_prompts_wrong_anchor_and_quoted_text_are_caught():
+    b = _v3()
+    b["scenes"][0]["prompt"] = "A robot."                                   # too short
+    b["scenes"][1]["prompt"] = _prompt('The sign says "HELLO".')                # quoted text in a scene image
+    probs = " ".join(creative.check_v3(b))
+    assert "scene 1: prompt is 2 words" in probs and "scene 1: prompt must contain the style_anchor" in probs
+    assert "scene 2: no quoted text" in probs
+    other = _v3()
+    other["scenes"][0]["prompt"] = " ".join(["word"] * 70)
+    assert any("style_anchor" in p for p in creative.check_v3(other))
+
+
+def test_recurring_elements_must_repeat_word_for_word_and_exist():
+    b = _v3()
+    b["scenes"][0]["prompt"] = _prompt().replace(HERO, "a robot")
+    b["scenes"][1]["continuity"] = ["ghost"]
+    probs = " ".join(creative.check_v3(b))
+    assert "scene 1: prompt must repeat the description of 'courier'" in probs
+    assert "scene 2: continuity names 'ghost'" in probs
+
+
+def test_one_thumbnail_only_and_picture_only():
+    probs = " ".join(creative.check_v3(_v3(thumbnail_prompts=["a", "b", "c"])))
+    assert "one thumbnail only" in probs
+    quoted = _v3()
+    quoted["thumbnail"]["prompt"] = _prompt('Big text "WOW" across it.')
+    assert any("picture only" in p for p in creative.check_v3(quoted))
+    bad_words = _v3()
+    bad_words["thumbnail"]["title_words"] = "ONE TWO THREE FOUR"
+    assert any("1 to 3 words" in p for p in creative.check_v3(bad_words))
+
+
+def test_scene_count_must_match_the_storyboard_and_the_plan():
+    b = _v3(storyboard=[{"scene": 1, "dialogue": "A."}])
+    assert any("1 storyboard" in p for p in creative.check_v3(b))
+    c = _v3()
+    c["visual_plan"]["arc"] = ["only one"]
+    assert any("arc has 1 moods for 2 scenes" in p for p in creative.check_v3(c))
+
+
+def test_finalize_sizes_every_prompt_and_keeps_the_old_fields_in_step():
+    f = creative.finalize(_v3())
+    assert all(sc["prompt"].endswith("Vertical 9:16, 1080 by 1920 pixels.") for sc in f["scenes"])
+    assert f["image_prompts"] == [sc["prompt"] for sc in f["scenes"]]
+    assert f["thumbnail_prompts"] == [f["thumbnail"]["prompt"]] and f["thumbnail"]["prompt"].endswith("1080 by 1920 pixels.")
+    assert f["background_prompts"] == []
+    assert creative.finalize(f) == f                     # idempotent
+
+
+def test_scene_cards_read_new_and_old_briefs_and_motion_falls_back():
+    assert [c["n"] for c in creative.scene_cards(_v3())] == [1, 2]
+    old = creative.scene_cards({"image_prompts": ["p1", "p2"], "storyboard": [{"dialogue": "A.", "visual": "v1", "time": "0-6s"}]})
+    assert old[0]["narration"] == "A." and old[0]["shot"] == "v1" and old[1]["narration"] == ""
+    assert creative.motion_for({"motion": "pan_left"}, 0) == "pan_left"
+    assert creative.motion_for({"motion": "spin"}, 1) == "pan_right" and creative.motion_for(None, 0) == "zoom_in"
+    assert [creative.motion_for(None, i) for i in range(4)] == ["zoom_in", "pan_right", "zoom_out", "pan_left"]
+
+
+def test_writer_prompt_asks_for_the_plan_the_cards_and_one_thumbnail():
+    p = creative.build_prompt("t", "c", "anime", [])
+    for key in ("visual_plan", "style_anchor", "recurring", "scenes", "continuity", "Exactly one thumbnail", "Nano Banana"):
+        assert key in p, key
+
+
+@needs_ffmpeg
+def test_planned_camera_moves_are_used_by_the_build(tmp_path):
+    imgs = []
+    for i in range(2):
+        q = tmp_path / f"{i}.png"
+        Image.new("RGB", (400, 300), (30 * i, 80, 160)).save(q)
+        imgs.append(q)
+    assert build._pick_motion(["pan_left", "zoom_out"], 0) == "pan_left" and build._pick_motion(["pan_left"], 1) == "pan_right"
+    assert build._pick_motion(["spin"], 0) == "zoom_in" and build._pick_motion(None, 2) == "zoom_out"
+    out = build.build_video(imgs, tmp_path / "m.mp4", seconds_per_image=2, width=320, height=180, motions=["pan_left", "zoom_out"])
+    assert out.exists() and build.video_size(out) == (320, 180)
+
+
+def test_prompts_must_name_palette_colours_so_every_scene_matches():
+    b = _v3()
+    b["scenes"][0]["prompt"] = f"{ANCHOR}. {HERO}. " + " ".join(["detail"] * 70)          # no hex values at all
+    assert any("scene 1: name at least 2 colours from the palette" in p for p in creative.check_v3(b))
+    b["scenes"][0]["prompt"] = f"{ANCHOR}. {HERO}. navy #1B2A49. " + " ".join(["detail"] * 70)   # only one
+    assert any("scene 1: name at least 2 colours" in p for p in creative.check_v3(b))
+
+
+def test_words_that_make_images_look_machine_made_are_rejected_in_illustrated_styles():
+    b = _v3()
+    b["scenes"][0]["prompt"] = _prompt("hyper-detailed, glowing neon, 8k masterpiece, cinematic lighting")
+    probs = " ".join(creative.check_v3(b, "flat_vector_editorial"))
+    assert "remove words that make images look machine-made" in probs and "glowing" in probs and "8k" in probs and "masterpiece" in probs
+    assert creative.ai_look_terms("A calm scene with a glowing lamp") == ["glowing"]
+    assert creative.ai_look_terms("A tablet 4kg heavy") == []                       # whole words only
+    photo = " ".join(creative.check_v3(b, "realistic_photo"))
+    assert "machine-made" not in photo                                               # photographic styles are exempt
+    thumb = _v3()
+    thumb["thumbnail"]["prompt"] = _prompt("stunning epic")
+    assert any("thumbnail prompt: remove words" in p for p in creative.check_v3(thumb, "pixel_art"))
+
+
+def test_the_writer_prompt_carries_the_style_recipe_and_the_not_ai_rules():
+    p = creative.build_prompt("t", "c", "paper_cutout", [])
+    assert "layered paper cut-out collage" in p and "Style recipe" in p
+    assert "designed, not generated" in p and "ONE subject per scene" in p and "never ask for text in a scene image" in p

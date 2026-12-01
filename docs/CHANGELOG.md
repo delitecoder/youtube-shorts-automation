@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-01 (later) — planned, consistent image prompts; one thumbnail; voice switch; thumbnail maker
+- **Brief v3:** Claude plans the whole video first (`visual_plan`: concept, mood arc, palette with hex values, style anchor, recurring
+  characters, composition) and then writes one detailed card per scene (shot, camera move, 60 to 300 word prompt, avoid line).
+  Written for Nano Banana: scenes 2 and on use scene 1 as the reference image. Checked by `creative.check_v3`; mirrored in
+  `web/briefcheck.js` (parity test). Prompts must repeat each recurring element word for word, name palette colours with their hex
+  values, contain the style anchor, carry no text, and avoid the words that make images look machine-made.
+- **Looks designed, not generated:** illustrated styles only by default (12 recipes: flat vector, paper cut-out, riso, linocut, ...);
+  photographic and 3D styles are opt-in. One subject, empty space, one light direction, characters as simple shapes.
+- **One thumbnail**, picture only. The Videos tab has a thumbnail maker: your picture + 1 to 3 title words, saved as a JPEG to Drive.
+- Plan screen: plan card with palette swatches, a card per scene with an upload slot that ticks, copy buttons, tip on using scene 1
+  as the reference. Old one-line briefs offer "Make prompts detailed" (Gemini rewrites from the storyboard, passes the same gates).
+- **Voice per video:** My recording or Automatic (saved to `resource/<date>/day.json`); the camera move of each scene is used by the build.
+
 ## 2026-12-01 — requests open a day at once; channel data in the app
 - **Request a video** now adds the Content row, creates `resource/<date>/` and opens that day in Plan with upload, record and steps.
   "Get image prompts now" (Gemini, needs the saved key) writes a quick draft `brief-draft-<format>.json`; Claude's researched brief replaces it.
