@@ -9,6 +9,7 @@ const TASKS = {
   ask: (x) => `You help a solo YouTube creator who makes technology explainers (Shorts and long videos). Answer briefly and practically.\n\nQuestion: ${x}`,
   topics: (x) => `Suggest 3 video topics for a technology-explainer YouTube channel. For each: a one-line topic, one sentence on why viewers would care, and whether it suits a Short or a long video. Context from the creator: ${x || "none"}`,
   hook: (x) => `Write 3 opening lines (first 2 seconds) for a technology video about: ${x}. Each must be a specific claim or question a viewer can check. No filler phrases.`,
+  brief: (x) => `You are a creative director for a solo technology-explainer YouTube channel. From this JSON (topic, notes, format) write the visual and title package. Reply with ONLY a JSON object, no prose, with these keys: "title_options" (3 strings, each 100 characters or fewer, main keyword early), "hooks" (3 strings, each a specific claim or question for the first 2 seconds, no filler phrases), "thumbnail_prompts" (3 strings, each a complete image-generator prompt with a different composition and at most one big word), "image_prompts" (6 to 10 strings, one per scene, each a complete image-generator prompt in one consistent visual style), "background_prompts" (2 strings). Never invent numbers or quotes.\n\n${x}`,
   title_description: (x) => `Write a YouTube title (max 100 characters, main keyword early) and a description (2 short paragraphs, then 3-5 hashtags) for this video. Reply exactly as:\nTITLE: ...\nDESCRIPTION: ...\n\n${x}`,
 };
 const ID_RE = /^[A-Za-z0-9_-]{10,80}$/;
@@ -53,7 +54,7 @@ module.exports = async (req, res) => {
   const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 900 } }),
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: body.task === "brief" ? { temperature: 0.8, maxOutputTokens: 2400, responseMimeType: "application/json" } : { temperature: 0.7, maxOutputTokens: 900 } }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {

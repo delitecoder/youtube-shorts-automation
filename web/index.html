@@ -218,6 +218,11 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
     <div class="sheet" id="dayPanel" hidden>
       <div class="item"><h2 id="dayTitle"></h2><button class="quiet" id="dayClose">Close</button></div>
       <p class="sub">Files go to your Drive in resource/<span id="dayName"></span></p>
+      <ol class="sub" id="daySteps" style="padding-left:20px;margin:4px 0">
+        <li>Make your images from the prompts below, or use your own.</li>
+        <li>Record your voice or upload it.</li>
+        <li>Claude builds the video at its next check and sends it to Videos.</li>
+      </ol>
       <div id="dayNeeds"></div>
       <div id="dayBrief"></div>
       <h3>Your resources</h3>
@@ -253,6 +258,16 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
       <div class="figure"><b id="totalViews">–</b><span>total views</span></div>
     </div>
     <p class="sub" id="liveAt"></p>
+    <div class="sheet">
+      <h2>What is working</h2>
+      <p class="sub" id="insightMeta">Reading your videos…</p>
+      <ul class="list" id="insightFindings"></ul>
+    </div>
+    <div class="sheet">
+      <h2>All your videos</h2>
+      <div class="seg" id="videoSort" role="group" aria-label="Sort videos"><button data-v="views" aria-pressed="true">Most views</button><button data-v="new" aria-pressed="false">Newest</button><button data-v="pct" aria-pressed="false">Most watched</button></div>
+      <ul class="list" id="videoTable"></ul>
+    </div>
     <div class="sheet"><h2>Latest comments</h2><ul class="list" id="comments"></ul></div>
   </section>
 
@@ -327,6 +342,7 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
 
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="insights.js"></script>
 <script src="app.js"></script>
 <script src="publish.js"></script>
 </body>

@@ -142,15 +142,32 @@
       if (onPick) onPick(b.dataset.v);
     }));
   }
+  // The first date from today that has no row in the Content sheet.
+  async function nextFreeDate() {
+    const d = await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A2:A500`);
+    const used = new Set((d.values || []).map((r) => r[0]));
+    const t = new Date(todayIST() + "T00:00:00Z");
+    for (let i = 0; i < 90; i++) { const iso = new Date(t.getTime() + i * 864e5).toISOString().slice(0, 10); if (!used.has(iso)) return iso; }
+    throw new Error("The Content sheet has no free day in the next 90 days.");
+  }
   async function sendRequest() {
     const topic = $("reqTopic").value.trim();
     if (!topic) return msg("Write a topic first.");
-    const req = { kind: segValue("reqKind") || "short", topic, notes: $("reqNotes").value.trim(),
-      status: "pending", created_at: new Date().toISOString() };
-    await uploadNew(`req-${Date.now()}.json`, folders.requests, "application/json", new Blob([JSON.stringify(req, null, 2)]));
-    $("reqTopic").value = ""; $("reqNotes").value = "";
-    msg("Requested. Claude will pick it up at its next check.");
-    await loadRequests();
+    const kind = segValue("reqKind") || "short", notes = $("reqNotes").value.trim();
+    $("reqSend").disabled = true;
+    try {
+      const date = await nextFreeDate();
+      await api(`${SHEETS}/${C.CONTENT_SHEET_ID}/values/Content!A:C:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [[date, topic, notes]] }) });
+      await ensureFolder(date, folders.resource);
+      const req = { kind, topic, notes, date, format: kind, status: "pending", created_at: new Date().toISOString() };
+      await uploadNew(`req-${Date.now()}.json`, folders.requests, "application/json", new Blob([JSON.stringify(req, null, 2)]));
+      $("reqTopic").value = ""; $("reqNotes").value = ""; $("reqSuggestDesc").textContent = "";
+      show("plan");
+      await openDay({ date, title: topic, body: notes, format: kind });
+      msg(`Planned for ${fmtD(date)}. Add images and your voice below.`);
+      if (await hasGeminiKey()) quickPrompts().catch((e) => msg(e.message));
+    } finally { $("reqSend").disabled = false; }
   }
   async function loadRequests() {
     const files = await findInFolder("", folders.requests);
@@ -193,7 +210,7 @@
     const voice = files.some((f) => f.mimeType.startsWith("audio/") || /\.(webm|m4a|mp3|wav)$/i.test(f.name));
     let wanted = 0, hasBrief = false;
     for (const fmt of ["short", "long"]) {
-      const b = files.find((f) => f.name === `brief-${fmt}.json`);
+      const b = files.find((f) => f.name === `brief-${fmt}.json`) || files.find((f) => f.name === `brief-draft-${fmt}.json`);
       if (!b) continue;
       hasBrief = true;
       try { wanted = Math.max(wanted, (JSON.parse(await (await fileBlob(b.id)).text()).image_prompts || []).length); } catch (e) {}
@@ -334,7 +351,7 @@
     if (!notes.length) empty(nb, "Nothing new."); else { nb.textContent = ""; notes.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.text)); d.appendChild(el("div", fmtT(x.at), "sub")); nb.appendChild(d); }); }
     const l = await readJsonByName("learnings.json", []);
     const lb = $("learn"); const items = Array.isArray(l.data) ? l.data.slice(-6).reverse() : [];
-    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + ", " : "") + fmtT(x.at), "sub")); lb.appendChild(d); }); }
+    if (!items.length) empty(lb, "Rate a video under Videos; each note shapes the next one."); else { lb.textContent = ""; items.forEach((x) => { const d = el("li"); d.appendChild(el("div", x.change || x.text)); d.appendChild(el("div", (x.video ? x.video + ", " : "") + fmtT(x.at), "sub")); d.appendChild(el("span", x.applied ? "Applied to a video" : "Will apply to your next video", x.applied ? "chip ok" : "chip")); lb.appendChild(d); }); }
     loadStats().catch(() => {});
   }
 
@@ -376,8 +393,10 @@
   }
 
   let dayFolder = null, dayDate = "";
+  let dayMeta = { title: "", body: "", format: "short" };
   async function openDay(r) {
     dayDate = r.date; dayFolder = await ensureFolder(r.date, folders.resource);
+    dayMeta = { title: r.title || "", body: r.body || "", format: r.format || settings.default_format || "short" };
     $("dayPanel").hidden = false; $("dayTitle").textContent = `${r.title}, ${fmtD(r.date)}`; $("dayName").textContent = r.date;
     await Promise.all([loadDayFiles(), loadBrief()]);
     await renderDayNeeds();
@@ -414,10 +433,12 @@
     const box = $("dayBrief"); box.textContent = "";
     let found = false;
     for (const fmt of ["short", "long"]) {
-      const b = (await readJsonByName(`brief-${fmt}.json`, null, dayFolder)).data;
+      let b = (await readJsonByName(`brief-${fmt}.json`, null, dayFolder)).data, draft = false;
+      if (!b) { b = (await readJsonByName(`brief-draft-${fmt}.json`, null, dayFolder)).data; draft = !!b; }
       if (!b) continue;
       found = true;
       const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${b.style.replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
+      if (draft) box.appendChild(el("p", "Quick draft from Gemini. Claude replaces it with a researched version at its next run.", "field-note"));
       const seo = b.seo || {};
       if (seo.title_options) box.appendChild(copyBlock("Title options", seo.title_options));
       if (b.hooks) box.appendChild(copyBlock("Hooks", b.hooks));
@@ -426,7 +447,29 @@
       if (b.image_prompts) box.appendChild(copyBlock("Scene image prompts (name files 01, 02, … in order)", b.image_prompts));
       if (b.background_prompts) box.appendChild(copyBlock("Background prompts", b.background_prompts));
     }
-    if (!found) box.appendChild(el("div", "Claude has not written the script for this day yet. It appears here when ready.", "empty"));
+    if (!found) {
+      box.appendChild(el("div", "Claude writes the researched script and image prompts at its next hourly check. Want prompts right now?", "empty"));
+      const b = el("button", "Get image prompts now", "primary"); b.id = "quickPromptsBtn";
+      b.onclick = guard(quickPrompts); box.appendChild(b);
+    }
+  }
+  async function hasGeminiKey() { return (await findInFolder("gemini_key.json", C.ROOT_FOLDER_ID)).length > 0; }
+  // Quick draft: Gemini writes image, thumbnail and background prompts for this topic right away.
+  async function quickPrompts() {
+    if (!dayFolder) return msg("Open a day first.");
+    if (!(await hasGeminiKey())) return msg("Save your Gemini key in Settings to get prompts now. Claude's version still arrives at its next run.");
+    const b = $("quickPromptsBtn"); if (b) { b.disabled = true; b.textContent = "Writing prompts…"; }
+    try {
+      const fmt = dayMeta.format || "short";
+      const raw = await gemini("brief", JSON.stringify({ topic: dayMeta.title, notes: dayMeta.body, format: fmt }));
+      let j; try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("Gemini's answer wasn't usable. Try again."); }
+      const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 600)).slice(0, 20) : []);
+      const draft = { format: fmt, draft: true, seo: { title_options: list(j.title_options).slice(0, 3) }, hooks: list(j.hooks).slice(0, 3),
+        thumbnail_prompts: list(j.thumbnail_prompts).slice(0, 3), image_prompts: list(j.image_prompts), background_prompts: list(j.background_prompts).slice(0, 3) };
+      if (!draft.image_prompts.length) throw new Error("Gemini's answer had no image prompts. Try again.");
+      await writeJsonByName(`brief-draft-${fmt}.json`, draft, dayFolder);
+      await loadBrief(); await renderDayNeeds(); msg("Prompts ready. Make your images, then upload them below.");
+    } finally { const b2 = $("quickPromptsBtn"); if (b2) { b2.disabled = false; b2.textContent = "Get image prompts now"; } }
   }
   async function uploadDayFiles(files) {
     if (!dayFolder) return;
@@ -472,8 +515,13 @@
     if (!text && !rating) return msg("Pick a rating or write a note.");
     const rec = { video: playing.title || playing.name, video_id: playing.video_id, rating, text, at: new Date().toISOString() };
     await uploadNew(`feedback-${Date.now()}.json`, folders.feedback, "application/json", new Blob([JSON.stringify(rec, null, 2)]));
+    const change = text || ({ "5": "Keep this style", "3": "It's fine", "1": "Change the style" }[rating] || "");
+    const l = await readJsonByName("learnings.json", []);
+    const list = Array.isArray(l.data) ? l.data : [];
+    list.push({ video: rec.video, video_id: rec.video_id, rating: rating ? Number(rating) : null, change, at: rec.at, applied: false });
+    await writeJsonByName("learnings.json", list.slice(-100));
     $("fText").value = ""; $("fRating").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false"));
-    msg("Thanks. Claude uses this for the next video.");
+    msg("Thanks. It shows on Home now, and Claude uses it for the next video.");
   }
   async function archiveSweep(items) {
     const old = Object.values(items).filter((it) => it.state === "uploaded" && it.uploaded_at && Date.now() - new Date(it.uploaded_at) >= 30 * 864e5 && !it.archived);
@@ -513,7 +561,72 @@
     return api(`${YT}/comments?part=snippet`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ snippet: { parentId, textOriginal: text } }) });
   }
+  // ---------- Insights: every video on the channel, with the numbers behind each finding
+  const isoSecs = (d) => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(d || ""); return m ? (Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0)) : null; };
+  async function fetchChannelVideos() {
+    const ch = ((await api(`${YT}/channels?part=contentDetails&mine=true`)).items || [])[0];
+    if (!ch) return [];
+    const up = ch.contentDetails.relatedPlaylists.uploads, ids = [];
+    let tok = "";
+    for (let page = 0; page < 4; page++) {            // up to 200 uploads
+      const r = await api(`${YT}/playlistItems?part=contentDetails&playlistId=${up}&maxResults=50${tok ? "&pageToken=" + tok : ""}`);
+      (r.items || []).forEach((i) => ids.push(i.contentDetails.videoId));
+      tok = r.nextPageToken || ""; if (!tok) break;
+    }
+    const vids = [];
+    for (let i = 0; i < ids.length; i += 50) {
+      const r = await api(`${YT}/videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(",")}`);
+      (r.items || []).forEach((v) => vids.push({ id: v.id, title: v.snippet.title, published: v.snippet.publishedAt, duration_s: isoSecs(v.contentDetails.duration),
+        views: v.statistics.viewCount == null ? null : Number(v.statistics.viewCount), likes: v.statistics.likeCount == null ? null : Number(v.statistics.likeCount),
+        comments: v.statistics.commentCount == null ? null : Number(v.statistics.commentCount), minutes_watched: null, avg_view_pct: null }));
+    }
+    try {   // per-video retention and watch time, last 90 days; a video with no data stays unknown
+      const end = new Date(Date.now() - 864e5).toISOString().slice(0, 10), start = new Date(Date.now() - 91 * 864e5).toISOString().slice(0, 10);
+      const a = await api(`${ANALYTICS}?ids=channel==MINE&startDate=${start}&endDate=${end}&metrics=views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage&dimensions=video&sort=-views&maxResults=200`);
+      const col = {}; (a.columnHeaders || []).forEach((h, i) => (col[h.name] = i));
+      const by = {}; vids.forEach((v) => (by[v.id] = v));
+      (a.rows || []).forEach((r) => { const v = by[r[col.video]]; if (v) { v.minutes_watched = r[col.estimatedMinutesWatched]; v.avg_view_pct = r[col.averageViewPercentage]; } });
+    } catch (e) { /* analytics unavailable: leave retention unknown */ }
+    return vids;
+  }
+  let insightVideos = [], insightSort = "views";
+  function renderVideoList() {
+    const box = $("videoTable"); box.textContent = "";
+    if (!insightVideos.length) return empty(box, "No videos found on this channel.");
+    const sorted = insightVideos.slice().sort((a, b) => insightSort === "new" ? new Date(b.published) - new Date(a.published)
+      : insightSort === "pct" ? ((b.avg_view_pct ?? -1) - (a.avg_view_pct ?? -1)) : ((b.views ?? -1) - (a.views ?? -1)));
+    sorted.slice(0, 60).forEach((v) => {
+      const li = el("li", "", "item"); const left = el("div", "", "grow");
+      left.appendChild(el("div", v.title, "title"));
+      const fmtName = window.StudioInsights.formatOf(v) === "short" ? "Short" : "Long video";
+      left.appendChild(el("div", `${fmtName}, ${fmtD(v.published.slice(0, 10))}${v.avg_view_pct != null ? ", " + Math.round(v.avg_view_pct) + "% watched" : ""}`, "sub"));
+      const n = el("div", fmtN(v.views), "title"); li.appendChild(left); li.appendChild(n); box.appendChild(li);
+    });
+    if (sorted.length > 60) box.appendChild(el("li", `Showing 60 of ${sorted.length} videos.`, "empty"));
+  }
+  function renderInsights(videos, generatedAt) {
+    insightVideos = videos;
+    const sum = window.StudioInsights.summarize(videos, Date.now()), notes = window.StudioInsights.findings(sum);
+    const box = $("insightFindings"); box.textContent = "";
+    notes.forEach((t) => box.appendChild(el("li", t)));
+    $("insightMeta").textContent = `${videos.length} videos read from YouTube. ${sum.compared} are old enough to compare.${generatedAt ? " Updated " + fmtT(generatedAt) + "." : ""}`;
+    renderVideoList();
+    return { sum, notes };
+  }
+  async function loadInsights(force) {
+    const cached = (await readJsonByName("insights.json", null)).data;
+    if (!force && cached && cached.generated_at && Date.now() - new Date(cached.generated_at) < 3600e3 && Array.isArray(cached.videos)) {
+      renderInsights(cached.videos, cached.generated_at); return;
+    }
+    $("insightMeta").textContent = "Reading your videos from YouTube…";
+    const videos = await fetchChannelVideos();
+    const at = new Date().toISOString();
+    const { sum, notes } = renderInsights(videos, at);
+    await writeJsonByName("insights.json", { generated_at: at, source: "dashboard", videos, summary: sum, findings: notes });
+  }
+
   async function loadLive() {
+    loadInsights(false).catch((e) => { $("insightMeta").textContent = "Could not read your videos: " + e.message; });
     const ch = await loadStats();
     $("liveAt").textContent = "Updated " + new Date().toLocaleTimeString();
     const box = $("comments");
@@ -648,7 +761,8 @@
   $("recStop").onclick = guard(recStop);
   $("playerClose").onclick = () => { $("playerCard").hidden = true; $("player").pause(); };
   $("fSave").onclick = guard(saveFeedback);
-  $("refreshLive").onclick = guard(loadLive);
+  $("refreshLive").onclick = guard(async () => { await loadInsights(true); await loadLive(); });
+  document.querySelectorAll("#videoSort button").forEach((b) => (b.onclick = () => { insightSort = b.dataset.v; document.querySelectorAll("#videoSort button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderVideoList(); }));
   $("sSave").onclick = guard(saveSettings);
   $("gemSave").onclick = guard(saveGeminiKey);
   document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));

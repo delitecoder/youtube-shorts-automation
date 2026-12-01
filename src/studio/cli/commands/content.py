@@ -67,7 +67,7 @@ def cmd_content_status(ctx: Ctx, a) -> int:
     files = dr.list_files(day_folder) if day_folder else []
     images = [f["name"] for f in files if f["mimeType"].startswith("image/")]
     audio = [f["name"] for f in files if f["mimeType"].startswith("audio/") or f["name"].endswith(".webm")]
-    briefs = [f["name"] for f in files if f["name"].startswith("brief")]
+    briefs = [f["name"] for f in files if f["name"].startswith("brief-") and not f["name"].startswith("brief-draft")]
     vids = dr.folder("videos", create=False)
     made = [f["name"] for f in dr.list_files(vids, name_prefix=d)] if vids else []
     req = dr.folder("requests", create=False)
@@ -142,6 +142,8 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
     from studio.content import settings as st
     if st.load(dr.read_json("settings.json", {}))["voice"] != "auto":
         need += " and your voice recording"
+    from studio.content import feedback as fb
+    _write(ctx, "learnings applied", lambda: dr.write_json("learnings.json", fb.mark_applied(dr.read_json("learnings.json", []))))
     text = f"Script ready for {_day(a)} ({brief['format']}): please upload {need} in Plan."
     _write(ctx, "notify owner: resources needed", lambda: _notify(dr, text))
     out({"ok": True, "saved": f"resource/{_day(a)}/{name}", "asked_owner_for": need})
@@ -179,17 +181,20 @@ def cmd_content_request_claim(ctx: Ctx, a) -> int:
     if r is None:
         out({"ok": False, "error": f"no request {a.id}"})
         return 2
-    fmt = "long" if r.get("kind") == "long" else "short"
+    fmt = "long" if r.get("kind") == "long" or r.get("format") == "long" else "short"
     res = dr.folder("resource")
     rows, _ = _rows(ctx)
     taken = {x.date.isoformat() for x in rows}
-    d = _today()
-    for _ in range(60):
-        folder = dr.folder(d.isoformat(), res, create=False)
-        if not folder or not dr.find(f"brief-{fmt}.json", folder):
-            break
-        d += timedelta(days=1)
-    day = d.isoformat()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(r.get("date", ""))):
+        day = r["date"]                      # the app already gave this request its day, Content row and folder
+    else:
+        d = _today()
+        for _ in range(60):
+            folder = dr.folder(d.isoformat(), res, create=False)
+            if not folder or not dr.find(f"brief-{fmt}.json", folder):
+                break
+            d += timedelta(days=1)
+        day = d.isoformat()
     if day not in taken:
         cfg = _cfg()
         svc = build_service("sheets", "v4", ctx.profile)
@@ -340,7 +345,7 @@ def cmd_content_learn(ctx: Ctx, a) -> int:
     dr = _drive(ctx)
     folder = dr.folder("feedback")
     items = [dr.read_json_id(f["id"], {}) for f in dr.list_files(folder)]
-    learnings = feedback.learnings_from_feedback(items)
+    learnings = feedback.learnings_from_feedback(items, dr.read_json("learnings.json", []))
     _write(ctx, f"learnings.json ({len(learnings)} items)", lambda: dr.write_json("learnings.json", learnings))
     out({"ok": True, "learnings": len(learnings), "notes_for_next_brief": feedback.brief_notes(learnings)})
     return 0
@@ -361,6 +366,37 @@ def cmd_content_heartbeat(ctx: Ctx, a) -> int:
               "note": (a.note or "")[:160]}
     _write(ctx, f"claude_status.json {a.outcome}", lambda: dr.write_json("claude_status.json", status))
     out({"ok": True, **status})
+    return 0
+
+
+def cmd_content_insights(ctx: Ctx, a) -> int:
+    """Whole-channel analysis with the pipeline's YouTube credentials, saved to Drive insights_audit.json.
+    Covers every video on the channel (traffic sources, search terms, suggested-next-to, tags and hashtags)."""
+    from studio.analytics import audit as au
+    from studio.cli.common import _today_local
+    rep = au.collect(ctx.yt_analytics, ctx.youtube, _today_local(ctx), set())
+    analysis = au.analyse(rep)
+    reach = au.channel_reach(ctx.youtube)
+    payload = {"generated_at": datetime.now().astimezone().isoformat(timespec="seconds"), "source": "claude-run",
+               "videos_read": len(rep.get("videos", [])), "analysis": analysis, "traffic": rep.get("traffic", {}),
+               "search_terms": rep.get("search_terms", []), "suggested_next_to": rep.get("suggested_next_to", []),
+               "tags": reach.get("tags", [])[:30], "hashtags": reach.get("hashtags", [])[:20]}
+    dr = _drive(ctx)
+    _write(ctx, "insights_audit.json", lambda: dr.write_json("insights_audit.json", payload))
+    out({"ok": True, "videos_read": payload["videos_read"], "search_terms": len(payload["search_terms"]),
+         "suggestions": analysis.get("suggestions", [])[:5]})
+    return 0
+
+
+def cmd_content_context(ctx: Ctx, a) -> int:
+    """Everything the storywriter should use for the next brief: the owner's feedback and what the channel's data says."""
+    from studio.content import creative, feedback
+    dr = _drive(ctx)
+    learnings = dr.read_json("learnings.json", [])
+    pending = [l for l in learnings if not l.get("applied")] or learnings[-3:]
+    notes = creative.insight_notes(dr.read_json("insights.json", None), dr.read_json("insights_audit.json", None))
+    out({"ok": True, "owner_feedback": feedback.brief_notes(pending, limit=5), "channel_insights": notes,
+         "note": "Use both when writing the brief. Run content-insights first if channel_insights is empty."})
     return 0
 
 
@@ -389,6 +425,8 @@ def register(sub) -> None:
     p.add_argument("--status", required=True, choices=("working", "done", "failed"))
     p.add_argument("--note")
     sub.add_parser("content-learn")
+    sub.add_parser("content-insights")
+    sub.add_parser("content-context")
     p = sub.add_parser("content-suggestions-save"); p.add_argument("--file", required=True)
     p = sub.add_parser("content-request-claim"); p.add_argument("--id", required=True)
     p = sub.add_parser("content-heartbeat"); p.add_argument("--outcome", required=True, choices=("ok", "stopped", "failed", "limit"))

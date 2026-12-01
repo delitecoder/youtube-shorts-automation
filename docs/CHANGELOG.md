@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-01 — requests open a day at once; channel data in the app
+- **Request a video** now adds the Content row, creates `resource/<date>/` and opens that day in Plan with upload, record and steps.
+  "Get image prompts now" (Gemini, needs the saved key) writes a quick draft `brief-draft-<format>.json`; Claude's researched brief replaces it.
+- **Channel tab** reads every video on the channel (Data API + per-video Analytics) and shows findings with their sample sizes
+  (Shorts vs long, best weekday and time band, words in top titles, best and weakest video). Saved to Drive `insights.json`.
+  Rules are in `studio/content/insights.py` and mirrored in `web/insights.js` (parity test). Too few videos says so; missing metrics are unknown, never 0.
+- **Feedback** is written to `learnings.json` at once and shown on Home as "will apply to your next video"; `content-learn` keeps the applied flag.
+- CLI: `content-insights` (whole-channel audit to `insights_audit.json`), `content-context` (owner feedback + channel insights for the brief),
+  `content-request-claim` keeps the app's date.
+
 ## 2026-11-30 (later) — configure from the dashboard
 - Settings now holds: reminder time, hours before and email; Claude's working window (narrow only, inside 6 am to 10 pm IST,
   optional weekdays only); video defaults (format, usual publish time, YouTube category, default tags, description footer);

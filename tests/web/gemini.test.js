@@ -33,10 +33,15 @@ function call(body, headers = { authorization: "Bearer good" }, method = "POST")
   global.fetch = mkFetch();
   r = await call({ task: "ask", input: "hi", root: "../etc/passwd" });
   check("a malformed folder id is ignored", r.code === 503 && geminiCalls.length === 0);
+  r = await call({ task: "brief", input: JSON.stringify({ topic: "UPI" }), root: ROOT });
+  check("brief task asks Gemini for JSON only", r.code === 200 && geminiCalls.at(-1).body.generationConfig.responseMimeType === "application/json" && geminiCalls.at(-1).body.contents[0].parts[0].text.includes("image_prompts"));
+  r = await call({ task: "ask", input: "hi", root: ROOT });
+  check("other tasks are not forced to JSON", !geminiCalls.at(-1).body.generationConfig.responseMimeType);
   r = await call({ task: "nope", input: "x", root: ROOT });
   check("unknown task is rejected", r.code === 400);
   r = await call({ task: "ask" }, undefined, "GET");
   check("GET is rejected", r.code === 405);
+  global.fetch = mkFetch();
   process.env.OWNER_EMAIL = "someone@else.com";
   r = await call({ task: "ask", input: "hi", root: ROOT });
   check("optional OWNER_EMAIL check blocks other accounts", r.code === 403 && geminiCalls.length === 0);

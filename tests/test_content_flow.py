@@ -76,13 +76,22 @@ def test_style_is_deterministic_for_a_day():
 
 # ---------- Feedback becomes learnings and brief notes
 def test_feedback_to_learnings_and_notes():
-    items = [{"at": "2026-12-02", "video": "V2", "rating": "1", "text": "Slow intro"},
-             {"at": "2026-12-01", "video": "V1", "rating": "5", "text": "  "},
-             {"at": "2026-12-03", "video": "V3", "rating": "9", "text": "More diagrams"}]
+    items = [{"at": "2026-12-02", "video": "V2", "video_id": "b", "rating": "1", "text": "Slow intro"},
+             {"at": "2026-12-01", "video": "V1", "video_id": "a", "rating": "5", "text": "  "},      # a rating alone still counts
+             {"at": "2026-12-03", "video": "V3", "video_id": "c", "rating": "9", "text": "More diagrams"},
+             {"at": "2026-12-04", "video": "V4", "video_id": "d", "rating": "", "text": ""}]          # nothing to learn from
     learn = feedback.learnings_from_feedback(items)
-    assert [l["change"] for l in learn] == ["Slow intro", "More diagrams"]
-    assert learn[0]["rating"] == 1 and learn[1]["rating"] is None
+    assert [l["change"] for l in learn] == ["Keep this style", "Slow intro", "More diagrams"]
+    assert learn[1]["rating"] == 1 and learn[2]["rating"] is None and all(l["applied"] is False for l in learn)
     assert feedback.brief_notes(learn, limit=1) == ["More diagrams"]
+
+
+def test_applied_flag_survives_a_rebuild_and_briefs_mark_everything_applied():
+    items = [{"at": "2026-12-01", "video_id": "a", "text": "Slow intro"}, {"at": "2026-12-02", "video_id": "b", "text": "More diagrams"}]
+    saved = [{"video_id": "a", "at": "2026-12-01", "applied": True}]
+    rebuilt = feedback.learnings_from_feedback(items, saved)
+    assert [l["applied"] for l in rebuilt] == [True, False]
+    assert all(l["applied"] for l in feedback.mark_applied(rebuilt))
 
 
 # ---------- Archive: notify once; delete only when Automatic
@@ -327,3 +336,55 @@ def test_default_tags_merge_without_duplicates_within_limit():
     assert _merge_tags(["Cache", "system design"], "cache, tech, ") == ["Cache", "system design", "tech"]
     many = _merge_tags([], ",".join(f"tag{i:03d}" for i in range(200)))
     assert sum(len(t) + 1 for t in many) <= 500
+
+
+# ---------- channel insights feed the storywriter brief
+def test_insight_notes_use_dashboard_findings_and_audit_and_skip_empty_data():
+    from studio.content import creative
+    dash = {"findings": ["Shorts get more views: a median of 640 against 310 for long videos (30 and 30 videos).",
+                         "Not enough data yet: 3 videos are old enough to compare. Findings start at 5."]}
+    audit = {"search_terms": [{"term": "upi pending", "views": 90}, {"term": "cdn"}], "hashtags": ["#upi", "#tech"],
+             "suggested_next_to": [{"title": "How banks work", "views": 5}]}
+    notes = creative.insight_notes(dash, audit)
+    assert notes[0].startswith("Shorts get more views") and not any("Not enough data" in n for n in notes)
+    assert any("upi pending, cdn" in n for n in notes) and any("#upi" in n for n in notes) and any("How banks work" in n for n in notes)
+    assert creative.insight_notes(None, None) == []
+
+
+def test_build_prompt_carries_channel_insights_or_says_there_are_none():
+    from studio.content import creative
+    p = creative.build_prompt("UPI", "x", "anime", [], insights=["Shorts get more views."])
+    assert "Shorts get more views." in p and "channel's own YouTube data" in p
+    assert "not enough channel data yet" in creative.build_prompt("UPI", "x", "anime", [])
+
+
+# ---------- claiming a request keeps the day the app already gave it
+class _FakeDrive:
+    def __init__(self, request):
+        self.request, self.written = request, {}
+
+    def folder(self, name, parent=None, create=True):
+        return f"folder:{name}"
+
+    def find(self, name, folder_id=None):
+        return None
+
+    def read_json(self, name, default, folder_id=None):
+        return self.request if name == "req-1.json" else default
+
+    def write_json(self, name, obj, folder_id=None):
+        self.written[name] = obj
+
+
+def test_claim_keeps_the_app_assigned_date_and_adds_no_second_content_row(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from studio.cli.commands import content as cmd
+    row = queue.Row(2, date(2026, 12, 5), "How CDNs work", "")
+    drive = _FakeDrive({"kind": "long", "topic": "How CDNs work", "date": "2026-12-05", "format": "long", "status": "pending"})
+    monkeypatch.setattr(cmd, "_drive", lambda ctx: drive)
+    monkeypatch.setattr(cmd, "_rows", lambda ctx: ([row], []))
+    monkeypatch.setattr(cmd, "_write", lambda ctx, desc, fn: fn())
+    assert cmd.cmd_content_request_claim(SimpleNamespace(profile="pipeline"), SimpleNamespace(id="req-1.json")) == 0
+    out = capsys.readouterr().out
+    assert '"date": "2026-12-05"' in out and '"format": "long"' in out
+    assert drive.written["req-1.json"]["status"] == "working" and drive.written["req-1.json"]["date"] == "2026-12-05"

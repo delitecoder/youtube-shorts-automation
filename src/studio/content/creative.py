@@ -16,13 +16,35 @@ IMAGE_PROMPTS_MIN = 1
 BANNED = ("as an ai", "in today's fast-paced", "unlock the power", "game-changer", "dive into")
 
 
-def build_prompt(title: str, content: str, style: str, owner_notes: list[str], format_: str = "short") -> str:
+def insight_notes(dashboard: dict | None, audit: dict | None, limit: int = 8) -> list[str]:
+    """What the channel's real data says, as short lines for the storywriter. Unknown stays unknown."""
+    notes: list[str] = []
+    for line in (dashboard or {}).get("findings", []):
+        if not line.startswith("Not enough data"):
+            notes.append(line)
+    a = audit or {}
+    terms = (a.get("search_terms") or [])[:5]
+    if terms:
+        notes.append("Viewers find the channel by searching: " + ", ".join(t["term"] if isinstance(t, dict) else str(t) for t in terms) + ".")
+    tags = (a.get("hashtags") or [])[:5]
+    if tags:
+        notes.append("Hashtags on the channel's best videos: " + ", ".join(tags) + ".")
+    nxt = (a.get("suggested_next_to") or [])[:3]
+    if nxt:
+        notes.append("YouTube suggests the channel next to: " + "; ".join(t["title"] for t in nxt) + ".")
+    return notes[:limit]
+
+
+def build_prompt(title: str, content: str, style: str, owner_notes: list[str], format_: str = "short",
+                 insights: list[str] | None = None) -> str:
     notes = "\n".join(f"- {n}" for n in owner_notes) or "- none yet"
+    data = "\n".join(f"- {n}" for n in (insights or [])) or "- not enough channel data yet"
     return (
         f"Format: {format_} (English only). Owner title idea: {title}\n"
         f"Owner content: {content}\n"
         f"Visual style for this video: {style} (do not use any other style family)\n"
         f"Owner feedback to apply:\n{notes}\n"
+        f"What the channel's own YouTube data says (use it, do not contradict it):\n{data}\n"
         "Return JSON with: seo {title_options (3, each <=100 chars), description, tags, hashtags},"
         " hooks (3 viral openings, first 2 seconds), thumbnail_prompts (3 image prompts, each with"
         " a different composition), image_prompts (one per scene), background_prompts (1-3)."

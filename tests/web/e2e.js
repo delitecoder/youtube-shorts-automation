@@ -13,6 +13,9 @@ files.sug = { id: "sug", name: "topic_suggestions.json", parents: [ROOT], mimeTy
   body: JSON.stringify([{ topic: "Why UPI sometimes says pending", description: "Follow-up to your top video", kind: "short" },
                         { topic: "How Netflix streams to millions", description: "System design deep dive", kind: "long" }]) };
 const calls = { replies: [], ytUpload: 0, thumb: 0 };
+// 60 existing channel videos: alternating Shorts (45 s) and long videos (8 min), published every 3 days from 10 days ago
+const CHANNEL = Array.from({ length: 60 }, (_, i) => ({ id: "yt" + String(i).padStart(3, "0"), title: ["How UPI settles", "Why caches help", "Kubernetes basics", "Load balancers"][i % 4] + " " + i,
+  published: new Date(Date.now() - (10 + i * 3) * 864e5).toISOString(), duration: i % 2 ? "PT8M0S" : "PT45S", views: (i * 37) % 900 + (i % 2 ? 100 : 400), pct: 55 + (i % 20) }));
 function add(name, parents, mimeType, body) { const id = "f" + nextId++; files[id] = { id, name, parents, mimeType, body: body || "", createdTime: new Date().toISOString() }; return files[id]; }
 function query(q) {
   const parent = (q.match(/'([^']+)' in parents/) || [])[1];
@@ -43,11 +46,18 @@ async function fake(route) {
   if (mm && m === "PATCH") { files[mm[1]].body = req.postData(); return json(route, files[mm[1]]); }
   if (p === "/upload/drive/v3/files" && m === "POST") { const mp = parseMultipart(req.postDataBuffer(), req.headers()["content-type"]); return json(route, add(mp.meta.name, mp.meta.parents, mp.mime || "application/octet-stream", mp.body)); }
   if (p.includes("/values/Content!A2:C500")) return json(route, { values: sheet.slice(1) });
+  if (p.includes("/values/Content!A2:A500")) return json(route, { values: sheet.slice(1).map((r) => [r[0]]) });
   if (p.includes(":append")) { sheet.push(...JSON.parse(req.postData()).values); return json(route, {}); }
   mm = p.match(/values\/Content!A(\d+):C\d+$/);
   if (mm && m === "PUT") { sheet[Number(mm[1]) - 1] = JSON.parse(req.postData()).values[0]; return json(route, {}); }
-  if (p === "/youtube/v3/channels") return json(route, { items: [{ id: "UC1", statistics: { subscriberCount: "120", viewCount: "4500" } }] });
-  if (p === "/v2/reports") return json(route, { rows: [[321]] });
+  if (p === "/youtube/v3/channels") return json(route, { items: [{ id: "UC1", contentDetails: { relatedPlaylists: { uploads: "UU1" } }, statistics: { subscriberCount: "120", viewCount: "4500" } }] });
+  if (p === "/youtube/v3/playlistItems") { const off = Number(u.searchParams.get("pageToken") || 0); const items = CHANNEL.slice(off, off + 50).map((v) => ({ contentDetails: { videoId: v.id } }));
+    return json(route, { items, nextPageToken: off + 50 < CHANNEL.length ? String(off + 50) : undefined }); }
+  if (p === "/youtube/v3/videos") { const want = new Set((u.searchParams.get("id") || "").split(",")); return json(route, { items: CHANNEL.filter((v) => want.has(v.id)).map((v) => ({ id: v.id,
+    snippet: { title: v.title, publishedAt: v.published }, contentDetails: { duration: v.duration }, statistics: { viewCount: String(v.views), likeCount: "10", commentCount: "2" } })) }); }
+  if (p === "/v2/reports") { if ((u.searchParams.get("dimensions") || "") === "video") return json(route, { columnHeaders: [{ name: "video" }, { name: "views" }, { name: "estimatedMinutesWatched" }, { name: "averageViewDuration" }, { name: "averageViewPercentage" }],
+      rows: CHANNEL.filter((v, i) => i % 5).map((v) => [v.id, v.views, 100, 30, v.pct]) });
+    return json(route, { rows: [[321]] }); }
   if (p === "/youtube/v3/commentThreads") return json(route, { items: [
     { snippet: { totalReplyCount: 0, topLevelComment: { id: "c0", snippet: { authorDisplayName: "Me", authorChannelId: { value: "UC1" }, textDisplay: "Pinned: tell me your questions" } } } },
     { snippet: { totalReplyCount: 0, topLevelComment: { id: "c1", snippet: { authorDisplayName: "Asha", authorChannelId: { value: "UCx" }, textDisplay: "How does this work?" } } } }] });
@@ -73,8 +83,11 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   page.on("dialog", (d) => d.accept());
   await page.setViewportSize({ width: 390, height: 844 });
   if (process.env.DARK) await page.emulateMedia({ colorScheme: "dark" });
-  await ctx.route("**/api/gemini", (r) => { const b = JSON.parse(r.request().postData()); calls.gemini = b;
-    return json(r, { text: b.task === "title_description" ? "TITLE: Caching in 60 seconds\nDESCRIPTION: Why apps feel instant." : "1. Why UPI says pending\n2. How OTPs arrive" }); });
+  await ctx.route("**/api/gemini", (r) => { const b = JSON.parse(r.request().postData()); calls.gemini = b; if (b.task === "brief") calls.briefCalls = (calls.briefCalls || 0) + 1;
+    const text = b.task === "title_description" ? "TITLE: Caching in 60 seconds\nDESCRIPTION: Why apps feel instant."
+      : b.task === "brief" ? "```json\n" + JSON.stringify({ title_options: ["How UPI settles"], hooks: ["Your payment is not lost."], thumbnail_prompts: ["a", "b", "c"], image_prompts: ["scene one", "scene two", "scene three"], background_prompts: ["bg"] }) + "\n```"
+      : "1. Why UPI says pending\n2. How OTPs arrive";
+    return json(r, { text }); });
   const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: !!process.env.FULL }); } };
   const toast = async () => (await page.textContent("#toast")) || "";
 
@@ -110,13 +123,24 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.click('#reqKind [data-v="long"]');
   await page.fill("#reqTopic", "How CDNs work");
   await page.click("#reqSend");
-  await page.waitForFunction(() => document.getElementById("reqList").textContent.includes("How CDNs work"));
+  await page.waitForSelector("#dayPanel:not([hidden])");
   const req = Object.values(files).find((f) => f.name.startsWith("req-"));
-  check("request saved to Drive requests/", req && JSON.parse(req.body).kind === "long" && JSON.parse(req.body).status === "pending");
+  check("request saved to Drive requests/ with its date", req && JSON.parse(req.body).kind === "long" && JSON.parse(req.body).status === "pending" && /^\d{4}-\d{2}-\d{2}$/.test(JSON.parse(req.body).date));
+  await page.waitForSelector('[data-page="plan"]:not([hidden])');
+  await page.waitForSelector("#dayPanel:not([hidden])");
+  const reqDate = JSON.parse(req.body).date;
+  check("a request becomes a planned day with a Content row and resource folder", sheet.some((r) => r[0] === reqDate && r[1] === "How CDNs work") && !!Object.values(files).find((f) => f.name === reqDate));
+  check("the day opens with steps, upload and record visible", (await page.textContent("#daySteps")).includes("Record your voice") && await page.isVisible("#dayUpload") && await page.isVisible("#recStart"));
+  await page.waitForSelector("#quickPromptsBtn");
+  await page.click("#quickPromptsBtn");
+  await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Gemini key"));
+  check("no Gemini key gives a clear message, Claude's path stays", calls.briefCalls === undefined);
+  await page.click('nav [data-tab="home"]');
   check("home shows 7-day views", (await page.textContent("#views")).includes("321"));
 
   // Plan: add row, open day, upload resource
   await page.click('nav [data-tab="plan"]');
+  await page.waitForFunction(() => document.getElementById("rows").textContent.includes("How CDNs work"));
   await page.click("#newRow");
   await page.fill("#cDate", "2026-12-05"); await page.fill("#cTitle", "Caching"); await page.fill("#cBody", "Why caches help");
   await page.click("#cSave");
@@ -125,7 +149,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   const res = Object.values(files).find((f) => f.name === "resource");
   const day = add("2026-12-05", [res.id], "application/vnd.google-apps.folder");
   add("brief-short.json", [day.id], "application/json", JSON.stringify({ format: "short", image_prompts: ["a", "b"], seo: { title_options: ["Caching"] } }));
-  await page.click("#rows .item div");
+  await page.locator("#rows .item .grow", { hasText: "Caching" }).click();
   await page.waitForSelector("#dayPanel:not([hidden])");
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images"));
   check("day shows what is still needed", (await page.textContent("#dayNeeds")).includes("voice"));
@@ -173,6 +197,21 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
     st.run_from === 9 && st.run_to === 18 && st.run_weekdays_only === true && st.default_format === "long" && st.publish_time === "20:15" &&
     st.category_id === "27" && st.default_tags === "tech explained, cache" && st.description_footer === "Subscribe for more.");
 
+  // Quick prompts now work (a Gemini key is saved): open the requested day and get a draft
+  await page.click('nav [data-tab="plan"]');
+  await page.waitForFunction(() => document.getElementById("rows").textContent.includes("How CDNs work"));
+  await page.locator("#rows .item .grow", { hasText: "How CDNs work" }).click();
+  await page.waitForSelector("#quickPromptsBtn");
+  await page.click("#quickPromptsBtn");
+  await page.waitForFunction(() => document.getElementById("dayBrief").textContent.includes("Quick draft"));
+  const draftFile = Object.values(files).find((f) => f.name.startsWith("brief-draft-"));
+  check("image prompts appear at once as a quick draft saved to the day's Drive folder", !!draftFile && JSON.parse(draftFile.body).image_prompts.length === 3 && (await page.textContent("#dayBrief")).includes("scene one"));
+  await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("3 more images"));
+  check("the draft counts toward what the day still needs", true);
+  await page.setInputFiles("#dayUpload", [{ name: "01.png", mimeType: "image/png", buffer: Buffer.from("x") }]);
+  await page.waitForFunction(() => document.getElementById("dayFiles").textContent.includes("01.png"));
+  check("images uploaded for the requested day are stored in Drive", Object.values(files).some((f) => f.name === "01.png" && f.parents.includes(Object.values(files).find((x) => x.name === reqDate).id)));
+
   // Videos: publish flow
   const videos = Object.values(files).find((f) => f.name === "videos");
   add("2026-12-05-short-caching.mp4", [videos.id], "video/mp4", "vid");
@@ -212,9 +251,22 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.waitForFunction(() => document.getElementById("toast").textContent.includes("next video"));
   const fb = Object.values(files).find((f) => f.name.startsWith("feedback-"));
   check("feedback saved to Drive feedback/", fb && JSON.parse(fb.body).text === "Great pacing" && JSON.parse(fb.body).rating === "5");
+  const learnFile = Object.values(files).find((f) => f.name === "learnings.json");
+  check("feedback is written to learnings straight away, not applied yet", learnFile && JSON.parse(learnFile.body).slice(-1)[0].change === "Great pacing" && JSON.parse(learnFile.body).slice(-1)[0].applied === false);
+  await page.click('nav [data-tab="home"]');
+  await page.waitForFunction(() => document.getElementById("learn").textContent.includes("Great pacing"));
+  check("Home shows the feedback and that it will apply to the next video", (await page.textContent("#learn")).includes("Will apply to your next video"));
 
   // Channel: automatic reply mode posts the reply once
   await page.click('nav [data-tab="channel"]');
+  await page.waitForFunction(() => document.getElementById("insightMeta").textContent.includes("60 videos read from YouTube"));
+  const findingsText = await page.textContent("#insightFindings");
+  check("insights read all 60 existing channel videos and compare Shorts with long videos", /get more views/.test(findingsText) && /\(\d+ and \d+ videos\)/.test(findingsText));
+  check("every video is listed with its numbers, sortable", (await page.locator("#videoTable li").count()) === 60 && (await page.textContent("#videoTable")).includes("% watched"));
+  await page.click('#videoSort [data-v="new"]');
+  check("sorting by newest works", (await page.locator("#videoTable li .title").first().textContent()).length > 0);
+  const insFile = Object.values(files).find((f) => f.name === "insights.json");
+  check("insights saved to Drive for Claude to use", insFile && JSON.parse(insFile.body).videos.length === 60 && JSON.parse(insFile.body).findings.length > 0);
   await page.waitForFunction(() => document.getElementById("comments").textContent.includes("Auto-replied"));
   check("automatic mode replies once, never to the owner's own comment", calls.replies.length === 1 && calls.replies[0].snippet.parentId === "c1");
   check("own comment is labelled, not answered", (await page.textContent("#comments")).includes("Your comment"));
