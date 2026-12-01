@@ -148,11 +148,18 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   check("content row appended to the sheet", sheet.some((r) => r[1] === "Caching" && r[0] === "2026-12-05"));
   const res = Object.values(files).find((f) => f.name === "resource");
   const day = add("2026-12-05", [res.id], "application/vnd.google-apps.folder");
-  add("brief-short.json", [day.id], "application/json", JSON.stringify({ format: "short", image_prompts: ["a", "b"], seo: { title_options: ["Caching"] } }));
+  // the shape Claude really writes: narration as one block of text, a storyboard, prompts as lists
+  add("brief-short.json", [day.id], "application/json", JSON.stringify({ format: "short", style: "pixel_art", seo: { title_options: ["Caching"] },
+    hooks: ["Your app is slow for one reason."], narration: "Caches store copies. They make apps fast.",
+    storyboard: [{ scene: 1, dialogue: "Caches store copies." }, { scene: 2, dialogue: "They make apps fast." }],
+    thumbnail_prompts: ["thumb one", "thumb two"], image_prompts: ["pixel globe", "pixel phonebook"], background_prompts: ["navy grid"] }));
   await page.locator("#rows .item .grow", { hasText: "Caching" }).click();
   await page.waitForSelector("#dayPanel:not([hidden])");
   await page.waitForFunction(() => document.getElementById("dayNeeds").textContent.includes("2 more images"));
   check("day shows what is still needed", (await page.textContent("#dayNeeds")).includes("voice"));
+  const briefText = await page.textContent("#dayBrief");
+  check("a real Claude brief shows image prompts, thumbnail prompts, background prompts and the script", ["pixel globe", "pixel phonebook", "thumb one", "navy grid", "Caches store copies. They make apps fast."].every((t) => briefText.includes(t)));
+  check("image prompts come first, before the script", briefText.indexOf("pixel globe") < briefText.indexOf("Caches store copies. They make apps fast."));
   await shot("2-plan-day");
   await page.setInputFiles("#dayUpload", [{ name: "01.png", mimeType: "image/png", buffer: Buffer.from("png") }, { name: "voice.m4a", mimeType: "audio/mp4", buffer: Buffer.from("aud") }]);
   await page.waitForFunction(() => document.getElementById("dayFiles").textContent.includes("voice.m4a"));

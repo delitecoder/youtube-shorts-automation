@@ -6,6 +6,8 @@ thumbnail prompt is caught early. Nothing here calls a paid model.
 """
 from __future__ import annotations
 
+import re
+
 from studio.content.style import STYLES
 
 TITLE_MAX = 100
@@ -14,6 +16,20 @@ TAGS_MAX_CHARS = 500
 THUMB_MIN = 3
 IMAGE_PROMPTS_MIN = 1
 BANNED = ("as an ai", "in today's fast-paced", "unlock the power", "game-changer", "dive into")
+
+
+def narration_lines(brief: dict) -> list[str]:
+    """The spoken lines of a brief, whatever shape the writer used: a list of lines, one block of text,
+    or scene dialogue in the storyboard. Always returns a clean list of non-empty strings."""
+    n = brief.get("narration")
+    if isinstance(n, list):
+        lines = [str(x).strip() for x in n]
+    elif isinstance(n, str) and n.strip():
+        lines = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n\s*\n", n.strip())]
+    else:
+        lines = [str(sc.get("dialogue") or sc.get("narration") or "").strip()
+                 for sc in (brief.get("storyboard") or brief.get("scenes") or []) if isinstance(sc, dict)]
+    return [x for x in lines if x]
 
 
 def insight_notes(dashboard: dict | None, audit: dict | None, limit: int = 8) -> list[str]:
@@ -72,6 +88,9 @@ def check_brief(brief: dict, today_style: str, previous_style: str | None = None
         problems.append("Shorts need #Shorts in hashtags")
     if len(brief.get("thumbnail_prompts") or []) < THUMB_MIN:
         problems.append(f"need at least {THUMB_MIN} thumbnail prompts")
+    nar = brief.get("narration")
+    if nar is not None and not (isinstance(nar, str) or (isinstance(nar, list) and all(isinstance(x, str) for x in nar))):
+        problems.append("narration must be text or a list of lines")
     if len(brief.get("hooks") or []) < 1:
         problems.append("need at least one viral hook")
     if today_style not in STYLES:

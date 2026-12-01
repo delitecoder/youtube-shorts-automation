@@ -288,8 +288,8 @@ def _merge_tags(tags: list[str], default_tags: str) -> list[str]:
 def _auto_voice(ctx: Ctx, brief: dict, work: Path) -> Path | None:
     import dataclasses
     from studio.audio import tts
-    lines = brief.get("narration") or [s.get("narration", "") for s in brief.get("scenes", [])]
-    lines = [l for l in lines if l and l.strip()]
+    from studio.content import creative
+    lines = creative.narration_lines(brief)
     if not lines:
         return None
     s = dataclasses.replace(ctx.s, tts_provider="kokoro", tts_fallbacks=())   # free, offline only

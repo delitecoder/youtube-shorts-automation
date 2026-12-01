@@ -440,12 +440,16 @@
       const h = el("h3", (fmt === "short" ? "Short" : "Long video") + (b.style ? `, ${b.style.replace(/_/g, " ")} style` : "")); h.style.marginTop = "18px"; box.appendChild(h);
       if (draft) box.appendChild(el("p", "Quick draft from Gemini. Claude replaces it with a researched version at its next run.", "field-note"));
       const seo = b.seo || {};
-      if (seo.title_options) box.appendChild(copyBlock("Title options", seo.title_options));
-      if (b.hooks) box.appendChild(copyBlock("Hooks", b.hooks));
-      if (b.narration) box.appendChild(copyBlock("Script (read this when recording)", [b.narration.join("\n\n")]));
-      if (b.thumbnail_prompts) box.appendChild(copyBlock("Thumbnail image prompts", b.thumbnail_prompts));
-      if (b.image_prompts) box.appendChild(copyBlock("Scene image prompts (name files 01, 02, … in order)", b.image_prompts));
-      if (b.background_prompts) box.appendChild(copyBlock("Background prompts", b.background_prompts));
+      // Claude's briefs and Gemini's drafts differ slightly in shape: accept text or a list everywhere, show what is there.
+      const strs = (v) => (Array.isArray(v) ? v.map((x) => String(x)).filter((x) => x.trim()) : typeof v === "string" && v.trim() ? [v.trim()] : []);
+      const add = (title, v) => { const l = strs(v); if (l.length) box.appendChild(copyBlock(title, l)); };
+      add("Scene image prompts (name your files 01, 02, … in this order)", b.image_prompts);
+      add("Thumbnail image prompts", b.thumbnail_prompts);
+      add("Background prompts", b.background_prompts);
+      add("Title options", seo.title_options);
+      add("Hooks", b.hooks);
+      const script = Array.isArray(b.narration) ? b.narration.join("\n\n") : typeof b.narration === "string" ? b.narration : "";
+      add("Script (read this when recording)", script);
     }
     if (!found) {
       box.appendChild(el("div", "Claude writes the researched script and image prompts at its next hourly check. Want prompts right now?", "empty"));

@@ -388,3 +388,20 @@ def test_claim_keeps_the_app_assigned_date_and_adds_no_second_content_row(monkey
     out = capsys.readouterr().out
     assert '"date": "2026-12-05"' in out and '"format": "long"' in out
     assert drive.written["req-1.json"]["status"] == "working" and drive.written["req-1.json"]["date"] == "2026-12-05"
+
+
+# ---------- the brief shapes the writers really produce
+def test_narration_lines_accept_text_a_list_or_storyboard_dialogue():
+    from studio.content import creative
+    assert creative.narration_lines({"narration": "One. Two? Three!"}) == ["One.", "Two?", "Three!"]
+    assert creative.narration_lines({"narration": ["a", " ", "b"]}) == ["a", "b"]
+    assert creative.narration_lines({"storyboard": [{"dialogue": "First."}, {"dialogue": ""}, {"dialogue": "Second."}]}) == ["First.", "Second."]
+    assert creative.narration_lines({}) == []
+
+
+def test_brief_check_accepts_text_narration_and_rejects_other_types():
+    from studio.content import creative
+    ok = {"format": "short", "seo": {"title_options": ["T"], "hashtags": ["#Shorts"]}, "hooks": ["h"],
+          "thumbnail_prompts": ["a", "b", "c"], "narration": "One block of text."}
+    assert creative.check_brief(ok, "anime") == []
+    assert any("narration" in p for p in creative.check_brief({**ok, "narration": {"x": 1}}, "anime"))
