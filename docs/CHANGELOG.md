@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 (voice pace and script depth)
+- **Voice pace:** Chirp 3 HD does honour `speakingRate` (measured 0.88 gives about 13% more length). The code had skipped the rate for Chirp, so English narration ran at full speed. English Shorts now use 0.88 (`ENGLISH_NARRATION_RATE` in `audio/tts.py`).
+- **1 Dec script:** six scenes with the mechanisms (IPv4 vs IPv6 bit counts, DNS resolver steps and TTL caching, packet size and hops, NAT by port), checked against public sources.
+
 ## 2026-12-01 (adaptive design, first slice) — three new scene techniques
 - **New graphic types:** `kinetic` (big words that land one by one, last word in the accent colour), `exploded` (stacked layers that
   pull apart, each labelled) and `flow` (a packet travelling down a chain of nodes). Drawn by HyperFrames; no new dependencies.

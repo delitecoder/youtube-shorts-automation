@@ -58,6 +58,10 @@ class TTSBudget:
         self.store.set_config(self.key, str(self.used() + n))
 
 
+# Narration pace for the English Shorts: a touch slower than the voice's default, so the words are easy to follow.
+ENGLISH_NARRATION_RATE = 0.88
+
+
 class GoogleTTS:
     name = "google"
     ENDPOINT = "https://texttospeech.googleapis.com/v1/text:synthesize"
@@ -78,8 +82,7 @@ class GoogleTTS:
         body = {"input": {"text": text},
                 "voice": {"languageCode": self.language, "name": self.voice},
                 "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 48000}}
-        if "Chirp3" not in self.voice:
-            body["audioConfig"]["speakingRate"] = self.rate
+        body["audioConfig"]["speakingRate"] = self.rate   # Chirp 3 HD honours it (measured 0.88 -> ~13% slower)
         r = requests.post(self.ENDPOINT, json=body, headers={"X-Goog-Api-Key": key}, timeout=60)
         if r.status_code != 200:
             raise RuntimeError(f"Google TTS HTTP {r.status_code}: {r.text[:300]}")
@@ -218,7 +221,7 @@ def build_provider(name: str, settings, store):
         return ElevenLabsTTS(settings.elevenlabs_voice_id, settings.elevenlabs_model)
     if name == "google":
         return GoogleTTS(settings.tts_voice, settings.tts_language,
-                         TTSBudget(store, settings.tts_monthly_char_budget))
+                         TTSBudget(store, settings.tts_monthly_char_budget), speaking_rate=ENGLISH_NARRATION_RATE)
     if name == "google_wavenet":          # Tamil fallback: separate 4M/month free tier
         from studio.core.config import WAVENET_FREE_TIER_CAP
         return GoogleTTS(settings.tts_fallback_voice_ta, "ta-IN",
