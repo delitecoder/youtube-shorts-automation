@@ -124,27 +124,44 @@
 
     const row = S().el("div", "", "actions");
     row.style.marginTop = "10px";
-    const save = S().el("button", "Save", "quiet");
-    save.disabled = !editable;
-    save.onclick = () => guard(async () => {
+    const reason = S().el("div", "", "field-note");
+    reason.setAttribute("role", "status");
+    // what is on the form now (title, text, tags, schedule, thumbnail file), without saving it yet
+    const formItem = async () => {
       const next = Object.assign({}, it, {
         title: title.value.trim(), description: desc.value, tags: tags.value.split(",").map((t) => t.trim()).filter(Boolean),
         publish_at: when.value ? new Date(when.value).toISOString() : "",
       });
       if (thumbInput.files[0]) next.thumbnail_id = await uploadThumb(it.video_id, thumbInput.files[0]);
+      return next;
+    };
+    const save = S().el("button", "Save", "quiet");
+    save.disabled = !editable;
+    save.onclick = () => guard(async () => {
+      const next = await formItem();
       await put(next, "edited");
       S().msg("Saved");
     });
     const readyBtn = S().el("button", "Mark ready", "quiet");
     readyBtn.disabled = it.state !== "draft";
     readyBtn.onclick = () => guard(async () => {
-      const probs = problemsToReady(it);
-      if (probs.length) return S().msg(probs.join("; "));
-      await put(Object.assign({}, it, { state: "ready" }), "ready");
+      const next = await formItem();
+      const probs = problemsToReady(next);
+      if (probs.length) { reason.textContent = "Not ready yet: " + probs.join("; "); return S().msg(probs.join("; ")); }
+      await put(Object.assign({}, next, { state: "ready" }), "ready");
     });
     const pubBtn = S().el("button", "Publish", "primary");
-    pubBtn.disabled = it.state !== "ready";
-    pubBtn.onclick = () => guard(() => publish(it));
+    // Publish works from Draft or Ready: it saves the form, marks the video ready if it can, then asks for confirmation
+    pubBtn.disabled = !(it.state === "draft" || it.state === "ready");
+    pubBtn.onclick = () => guard(async () => {
+      const next = await formItem();
+      const ready = Object.assign({}, next, { state: "ready" });
+      const probs = problemsToPublish(ready, new Date());
+      if (probs.length) { reason.textContent = "Can't publish yet: " + probs.join("; "); return S().msg(probs.join("; ")); }
+      reason.textContent = "";
+      await put(ready, "saved and ready for publish");
+      await publish(ready);
+    });
     const cancelBtn = S().el("button", "Cancel publish", "quiet");
     cancelBtn.disabled = it.state !== "publish_requested";
     cancelBtn.onclick = () => guard(async () => put(Object.assign({}, it, { state: "ready" }), "publish cancelled"));
@@ -164,6 +181,7 @@
     });
     [prevBtn, save, readyBtn, pubBtn, cancelBtn, retryBtn, delBtn].forEach((b) => row.appendChild(b));
     c.appendChild(row);
+    c.appendChild(reason);
     return c;
   }
 
