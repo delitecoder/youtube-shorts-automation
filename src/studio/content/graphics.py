@@ -22,7 +22,7 @@ INTRO_S, OUTRO_S = 1.6, 2.0
 BRAND = "DELITECODER"
 # the graphic types the brief may use (custom and image need files, so they are left to the full studio pipeline)
 ALLOWED = ("title", "bullets", "code", "diagram", "stat", "comparison", "timeline", "question", "three",
-           "kinetic", "exploded", "flow")
+           "kinetic", "exploded", "flow", "image")   # image: a licensed photo from the resource folder (`asset` = file name)
 
 
 def problems(brief: dict) -> list[str]:
@@ -106,6 +106,14 @@ def render(brief: dict, units: list[str], timings: list[dict], voice: Path, work
     if gw.exists():
         shutil.rmtree(gw)
     gw.mkdir(parents=True)
+    (gw / "assets").mkdir()
+    for sc in sb["scenes"]:                      # photos named in the brief come from the resource folder
+        v = sc["visual"]
+        if v.get("type") == "image" and v.get("asset"):
+            src_img = work / "src" / Path(v["asset"]).name
+            if not src_img.exists():
+                raise RuntimeError(f"image {v['asset']} is not in the resource folder")
+            shutil.copy(src_img, gw / "assets" / src_img.name)
     proj = hfr.build(sb, tm, caps, gw, BRAND)
     body = gw / "body.mp4"
     hfr.render(proj, voice, body, tm[-1]["end"])
