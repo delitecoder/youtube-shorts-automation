@@ -72,7 +72,7 @@
     const swap = () => {
       // Keep what the owner was typing in other cards, and where the cursor was, across the rebuild
       const fields = (root) => [...root.querySelectorAll(".sheet[data-id]")].flatMap((c) =>
-        [...c.querySelectorAll("input:not([type=file]),textarea")].map((x, i) => [c.dataset.id + "#" + i, x]));
+        [...c.querySelectorAll("[data-f]")].map((x) => [c.dataset.id + "#" + x.dataset.f, x]));   // stable field names
       const before = new Map(fields(real).filter(([, x]) => x._init !== undefined && x.value !== x._init).map(([k, x]) => [k, x]));
       const focus = fields(real).find(([, x]) => x === document.activeElement);
       fields(box).forEach(([, x]) => { x._init = x.value; });
@@ -123,6 +123,7 @@
     const desc = Object.assign(document.createElement("textarea"), { value: it.description || "", disabled: !editable });
     const tags = Object.assign(document.createElement("input"), { value: (it.tags || []).join(", "), disabled: !editable });
     const when = Object.assign(document.createElement("input"), { type: "datetime-local", value: toLocalInput(it.publish_at || defaultWhen()), disabled: !editable });
+    title.dataset.f = "title"; desc.dataset.f = "desc"; tags.dataset.f = "tags"; when.dataset.f = "when";
     const thumbInput = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
     const gem = S().el("button", "Suggest with Gemini", "wide");
     gem.disabled = !editable;
@@ -328,6 +329,7 @@
     const [W, H] = S().SIZES[fmt].thumbnail;
     const pic = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", disabled: !editable });
     const words = Object.assign(document.createElement("input"), { value: String(it.title || "").split(/\s+/).slice(0, 3).join(" ").toUpperCase(), maxLength: 40, disabled: !editable });
+    words.dataset.f = "words";
     const pos = S().el("div", "", "seg"); pos.setAttribute("role", "group"); pos.setAttribute("aria-label", "Where the words go");
     let where = "top";
     ["top", "middle", "bottom"].forEach((p) => { const b = S().el("button", p[0].toUpperCase() + p.slice(1)); b.setAttribute("aria-pressed", String(p === where));
