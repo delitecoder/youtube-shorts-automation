@@ -396,7 +396,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   // ---- Server session (web/api/auth.js deployed with GOOGLE_CLIENT_SECRET): stays signed in, renews, retries on 401
   const sctx = await browser.newContext();
   const auth = { cookie: false, n: 0, revoked: false };
-  const GSI2 = `window.google={accounts:{oauth2:{initCodeClient:(c)=>({requestCode:()=>c.callback({code:"one-time-code"})}),initTokenClient:()=>{throw new Error("browser mode used")},revoke:(t,cb)=>cb&&cb()}}};`;
+  const GSI2 = `window.google={accounts:{oauth2:{initCodeClient:(c)=>{window.__codePrompt=c.prompt;return {requestCode:()=>c.callback({code:"one-time-code"})}},initTokenClient:()=>{throw new Error("browser mode used")},revoke:(t,cb)=>cb&&cb()}}};`;
   await sctx.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: GSI2 }));
   let failNext401 = false, dead = false;
   await sctx.route(/https:\/\/(www\.googleapis\.com|sheets\.googleapis\.com|youtubeanalytics\.googleapis\.com)\/.*/, (r) => {
@@ -421,6 +421,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await sp.click("#signin");
   await sp.waitForSelector("#app:not([hidden])");
   check("server mode: code sign-in opens the app", auth.cookie && !(await sp.isVisible("#login")));
+  check("server mode: sign-in asks for consent so Google returns the long-lived token", (await sp.evaluate(() => window.__codePrompt)) === "consent");
   await sp.reload();
   let sawLogin = false;
   sp.on("framenavigated", () => {});
@@ -436,6 +437,22 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   const res401 = await sp.evaluate(() => window.Studio.api("https://www.googleapis.com/drive/v3/about").then(() => "ok", (e) => e.message));
   check("server mode: a dead session shows sign-in instead of looping", res401 === "Session expired" && await sp.isVisible("#login"), res401);
   await sctx.close();
+
+  // ---- A broken auth function (HTTP 500) must never lock the owner out: browser sign-in still works
+  const bctx = await browser.newContext();
+  await bctx.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: GSI }));
+  await bctx.route(/https:\/\/(www\.googleapis\.com|sheets\.googleapis\.com|youtubeanalytics\.googleapis\.com)\/.*/, fake);
+  await bctx.route("**/api/auth?action=*", (r) => json(r, { error: "crash" }, 500));
+  const bp = await bctx.newPage();
+  bp.on("pageerror", (e) => errors.push("broken-auth: " + e.message));
+  await bp.setViewportSize({ width: 390, height: 844 });
+  await bp.goto(BASE);
+  await bp.waitForSelector("#login:not([hidden])");
+  await bp.waitForFunction(() => !document.getElementById("signin").disabled);
+  await bp.click("#signin");
+  await bp.waitForSelector("#app:not([hidden])", { timeout: 5000 }).catch(() => null);
+  check("a crashed auth function falls back to browser sign-in", await bp.isVisible("#app"));
+  await bctx.close();
 
   await browser.close();
   const failed = results.filter((r) => !r.ok);

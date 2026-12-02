@@ -90,9 +90,10 @@
     setBoot("checking");
     let server = { status: 0, data: {} };
     try { server = await authCall("token", "GET"); } catch (e) {}
-    if (server.status === 501) mode = "browser";
-    else if (server.status === 0 || server.status === 404) mode = "browser";     // local preview without functions
-    else mode = "server";
+    // Server mode only when the function answered as a working, configured one (200 = session, 401 = no session).
+    // 501 (no secret yet), 404 (no functions, e.g. local preview), 5xx (function broken) or no answer: browser sign-in,
+    // so a broken deploy can never lock the owner out.
+    mode = server.status === 200 || server.status === 401 ? "server" : "browser";
     if (mode === "server" && server.status === 200 && server.data.access_token) { setToken(server.data.access_token, server.data.expires_in); onSignedIn(); }
     else if (mode === "browser") {
       const saved = load(AUTH_KEY);
@@ -106,11 +107,14 @@
       if (mode === "server") {
         tokenClient = google.accounts.oauth2.initCodeClient({
           client_id: C.CLIENT_ID, scope: C.SCOPES, ux_mode: "popup", login_hint: hint || undefined,
+          // This sign-in only happens when there is no stored session, so always ask once for consent: Google returns
+          // the long-lived refresh token only with a fresh consent, otherwise the owner would be stuck on hourly sign-ins.
+          prompt: "consent",
           callback: (r) => {
             if (r.error) { msg("Sign-in failed: " + r.error); return; }
             authCall("exchange", "POST", { code: r.code, client_id: C.CLIENT_ID }).then((x) => {
               if (x.status !== 200 || !x.data.access_token) { msg("Sign-in failed. Please try again."); return; }
-              if (!x.data.kept) msg("Signed in for this hour only. Sign in again and tick every box to stay signed in.");
+              if (!x.data.kept) msg("Signed in for this hour only: Google did not allow staying signed in. Sign out, sign in again and allow every permission.", "error");
               setToken(x.data.access_token, x.data.expires_in); onSignedIn();
             }).catch(() => msg("Sign-in failed: no connection."));
           },

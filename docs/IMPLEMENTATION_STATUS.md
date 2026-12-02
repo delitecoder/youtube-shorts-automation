@@ -195,3 +195,9 @@ First full dry-run production in the cloud → then Phase 2 when the owner sets 
 Owner updates the Apps Script (new code + YouTube service), runs setup, sets Script Properties
 UPLOAD_ENABLED=true and PUBLICATION_ENABLED=true. VIDEO-20261124-001 was requested by the old
 script (no snapshot) so it will not auto-upload; the first automatic upload is the next daily video.
+
+## 2026-12-02 — dashboard
+- Stays signed in via `web/api/auth.js` (refresh token in an encrypted httpOnly cookie) once `GOOGLE_CLIENT_SECRET`
+  is set on Vercel; until then, or if the function errors, browser sign-in (one click per hour) is used.
+- Redesigned UI (DESIGN.md), reviewed by a design-critic agent over 7 rounds (61 → 100 on test data).
+- Videos list renders once per Publish/Delete; thumbnails keep the whole picture (no cropping).
