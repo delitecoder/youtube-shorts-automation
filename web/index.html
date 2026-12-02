@@ -85,18 +85,18 @@ section.page>h1,section.page>.item:first-child{margin-bottom:4px}
 button{font:500 15px/1.1 var(--font);cursor:pointer;border-radius:var(--r-ctl);padding:0 18px;min-height:var(--control-h);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);transition:background-color .15s ease-out,border-color .15s ease-out,transform .1s ease-out;position:relative}
 @media (hover:hover){button:not(:disabled):hover{background:var(--surface);border-color:var(--primary);color:var(--primary)}
   .quiet:not(:disabled):hover{border-color:transparent;background:var(--primary-tint)}
-  .quiet.danger:not(:disabled):hover{border-color:transparent;background:var(--bad-tint);color:var(--bad)}}
+  .quiet.danger:not(:disabled):hover{border-color:transparent;background:var(--bad-tint);color:var(--bad)}
+  .sheet.sun button:not(.primary):not(:disabled):hover{color:var(--on-plum)}
+  .page-error button:not(:disabled):hover{color:var(--bad)}
+  .primary:not(:disabled):hover{background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)!important}}
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default;transform:none}
 .primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:600}
-.primary:not(:disabled):hover{background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)!important}
-.sheet.sun button:not(.primary):hover{color:var(--on-plum)}
-.page-error button:hover{color:var(--bad)}
+
 .quiet{border-color:transparent;background:transparent;color:var(--primary);font-weight:600;padding:0 12px;min-height:44px;margin-inline:-12px}
 .actions>.quiet,.item>.quiet{margin-inline:0}
 .actions>.quiet:first-child{margin-left:-12px}.item>.quiet:last-child{margin-right:-12px}
-.quiet.danger{color:var(--bad)}.quiet.danger:hover{background:var(--bad-tint)}
-.quiet:hover{background:var(--primary-tint);border-color:transparent}
+.quiet.danger{color:var(--bad)}
 .wide{width:100%}
 button[aria-busy="true"]{color:transparent!important;opacity:1}
 button[aria-busy="true"]::after{content:"";position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2px solid var(--muted);border-right-color:transparent;animation:spin .7s linear infinite}
