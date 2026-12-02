@@ -51,11 +51,25 @@
     return wrap;
   }
 
-  async function render() {
-    const box = $("publishList");
-    box.textContent = "Loading…";
+  // One render at a time. Calls that arrive while one runs are folded into a single follow-up, and while a
+  // multi-step action (publish, delete) holds the list, renders wait until it finishes. The new list is built
+  // off-screen and swapped in at once, keeping the scroll position, so the page never flashes or jumps.
+  let rendering = null, again = false, hold = 0;
+  function render() {
+    if (hold > 0) { again = true; return Promise.resolve(); }
+    if (rendering) { again = true; return rendering; }
+    rendering = renderNow().finally(() => { rendering = null; if (again && hold === 0) { again = false; return render(); } });
+    return rendering;
+  }
+  async function holding(fn) {                       // run fn with renders paused, then render once
+    hold++;
+    try { return await fn(); } finally { hold--; if (hold === 0) { again = false; await render(); } }
+  }
+  async function renderNow() {
+    const real = $("publishList");
+    const box = document.createDocumentFragment();
     const [videos, q] = await Promise.all([listVideos(), loadQueue()]);
-    box.textContent = "";
+    const swap = () => { const y = window.scrollY; real.replaceChildren(box); window.scrollTo({ top: y }); };
     const toArchive = await S().archiveSweep(q.items);
     if (toArchive.length) {
       const a = S().el("div", "", "sheet");
@@ -64,16 +78,17 @@
       toArchive.forEach((it) => {
         const r = S().el("div", "", "item"); r.appendChild(S().el("span", it.title || it.name));
         const b = S().el("button", "Move to trash", "quiet");
-        b.onclick = () => guard(async () => { await S().trashVideo(it, false); await render(); });
+        b.onclick = () => guard(() => holding(() => S().trashVideo(it, false)));
         r.appendChild(b); a.appendChild(r);
       });
       box.appendChild(a);
     }
-    if (!videos.length) { S().empty(box, "No videos yet. Claude saves finished videos here for you to review."); return; }
+    if (!videos.length) { const e = S().el("div", "No videos yet. Claude saves finished videos here for you to review.", "empty"); box.appendChild(e); swap(); return; }
     videos.forEach((v) => {
       const it = q.items[v.id] || { video_id: v.id, name: v.name, title: "", description: "", tags: [], thumbnail_id: "", publish_at: "", state: "draft", history: [] };
       box.appendChild(card(it, q));
     });
+    swap();
   }
 
   function card(it, q) {
@@ -118,9 +133,8 @@
     // Thumbnail: label first, then the current picture (9:16 frame) beside the file picker
     const tf = field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput);
     if (it.thumbnail_id) {                       // fetched with the owner's own token
-      const img = S().el("img"); img.alt = "Thumbnail for " + (it.title || it.name); img.className = "thumb";
-      fetch(`${S().DRIVE}/files/${it.thumbnail_id}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } })
-        .then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { img.src = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })); }).catch(() => img.classList.add("missing"));
+      const img = S().el("img"); img.alt = "Thumbnail for " + (it.title || it.name); img.className = "thumb " + (/-long-/.test(it.name || "") ? "wide" : "tall");
+      thumbURL(it.thumbnail_id).then((u) => { img.src = u; }).catch(() => img.classList.add("missing"));
       const rowT = S().el("div", "", "thumbrow"); rowT.appendChild(img); thumbInput.replaceWith(rowT); rowT.appendChild(thumbInput);
     }
     c.appendChild(tf);
@@ -162,8 +176,7 @@
       const probs = problemsToPublish(ready, new Date());
       if (probs.length) { reason.textContent = "Can't publish yet: " + probs.join("; "); return S().msg(probs.join("; ")); }
       reason.textContent = "";
-      await put(ready, "saved and ready for publish");
-      await publish(ready);
+      await holding(async () => { await put(ready, "saved and ready for publish"); await publishSteps(ready); });   // one re-render at the end
     });
     const cancelBtn = S().el("button", "Cancel publish");
     cancelBtn.hidden = it.state !== "publish_requested";
@@ -179,8 +192,7 @@
     delBtn.onclick = () => guard(async () => {
       const onYT = it.youtube_id ? " The copy already on YouTube is not touched." : "";
       if (!window.confirm(`Delete "${it.title || it.name}" from your Drive videos folder? It goes to the Drive trash and can be restored for 30 days.${onYT}`)) return;
-      await S().trashVideo(it, false);
-      await render();
+      await holding(() => S().trashVideo(it, false));
     });
     // Save / Mark ready side by side, Publish alone, then the lighter actions; hidden ones take no space
     const pair = S().el("div", "", "pair"); pair.appendChild(save); pair.appendChild(readyBtn);
@@ -192,6 +204,13 @@
     return c;
   }
 
+  const thumbCache = new Map();                      // thumbnail id -> object URL, so re-renders do not refetch or flash
+  function thumbURL(id) {
+    if (!thumbCache.has(id)) thumbCache.set(id, fetch(`${S().DRIVE}/files/${id}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("thumbnail")))).then((b) => URL.createObjectURL(new Blob([b], { type: "image/jpeg" })))
+      .catch((e) => { thumbCache.delete(id); throw e; }));
+    return thumbCache.get(id);
+  }
   async function put(it, note) {
     const q = await loadQueue();
     const history = (it.history || []).concat([`${new Date().toISOString()} ${note}`]);
@@ -200,10 +219,20 @@
     await render();
   }
 
-  function guard(fn) { Promise.resolve().then(fn).catch((e) => S().msg(e.message || String(e), "error")); }
+  // One action at a time: the pressed button shows busy, other card actions are ignored until it finishes.
+  let acting = false;
+  function guard(fn) {
+    if (acting) return;
+    acting = true;
+    const btn = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    if (btn) { btn.setAttribute("aria-busy", "true"); btn.disabled = true; }
+    return Promise.resolve().then(fn).catch((e) => S().msg(e.message || String(e), "error"))
+      .finally(() => { acting = false; if (btn && btn.isConnected) { btn.removeAttribute("aria-busy"); btn.disabled = false; } });
+  }
 
   // ---------- Publish: the owner's click. Only path that uploads.
-  async function publish(it) {
+  function publish(it) { return holding(() => publishSteps(it)); }
+  async function publishSteps(it) {
     const probs = problemsToPublish(it, new Date());
     if (probs.length) return S().msg(probs.join("; "));
     const when = new Date(it.publish_at).toLocaleString();
@@ -290,12 +319,25 @@
     let where = "top";
     ["top", "middle", "bottom"].forEach((p) => { const b = S().el("button", p[0].toUpperCase() + p.slice(1)); b.setAttribute("aria-pressed", String(p === where));
       b.onclick = () => { where = p; pos.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }; pos.appendChild(b); });
+    // Fit (default): the whole picture, never cropped, with a soft blurred copy filling the spare space.
+    // Fill: covers the frame edge to edge and crops whatever sticks out.
+    const fitSeg = S().el("div", "", "seg"); fitSeg.setAttribute("role", "group"); fitSeg.setAttribute("aria-label", "How the picture fits");
+    let fit = "fit";
+    [["fit", "Whole picture"], ["fill", "Fill (crops edges)"]].forEach(([v, t]) => { const b = S().el("button", t); b.dataset.v = v; b.setAttribute("aria-pressed", String(v === fit));
+      b.onclick = () => { fit = v; fitSeg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }; fitSeg.appendChild(b); });
     const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; canvas.style.cssText = "width:100%;max-width:320px;border-radius:12px;background:#111;display:none";
     let img = null;
     function draw() {
       if (!img) return; canvas.style.display = "block";
-      const g = canvas.getContext("2d"), r = Math.max(W / img.width, H / img.height), dw = img.width * r, dh = img.height * r;
-      g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      const g = canvas.getContext("2d");
+      const cover = Math.max(W / img.width, H / img.height), cw = img.width * cover, ch = img.height * cover;
+      g.clearRect(0, 0, W, H);
+      if (fit === "fill") g.drawImage(img, (W - cw) / 2, (H - ch) / 2, cw, ch);
+      else {
+        g.save(); g.filter = "blur(28px) brightness(0.7)"; g.drawImage(img, (W - cw) / 2 - 40, (H - ch) / 2 - 40, cw + 80, ch + 80); g.restore();
+        const r = Math.min(W / img.width, H / img.height), dw = img.width * r, dh = img.height * r;
+        g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      }
       const text = words.value.trim().toUpperCase(); if (!text) return;
       let size = Math.min(W * 0.17, H * 0.14), lines = [];
       for (;;) {                                     // wrap to 86% of the width, shrink until it fits
@@ -323,6 +365,7 @@
     det.appendChild(field("Your picture (" + W + " by " + H + " works best)", pic));
     det.appendChild(field("Title words (1 to 3)", words));
     det.appendChild(field("Where the words go", pos));
+    det.appendChild(field("Picture", fitSeg));
     det.appendChild(canvas); det.appendChild(save);
     return det;
   }

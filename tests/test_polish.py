@@ -34,3 +34,20 @@ def test_thumbnail_is_a_small_jpeg_of_the_right_shape(tmp_path):
 def test_title_words_fall_back_to_the_first_words_of_the_title():
     assert polish.title_words_for({}, "How do devices find each other") == "How do devices"
     assert polish.title_words_for({"thumbnail": {"title_words": "IP ADDRESS?"}}, "x") == "IP ADDRESS?"
+
+
+def test_thumbnail_keeps_the_whole_picture_instead_of_cropping(tmp_path):
+    # owner 2026-12-02: "thumbnail is getting cropped". A square picture with red at the far left and right edges
+    # must still show both edges in a 9:16 Short thumbnail.
+    from PIL import Image
+    from studio.content import polish
+    pic = Image.new("RGB", (800, 800), (40, 40, 200))
+    for x in range(0, 40):
+        for y in range(800):
+            pic.putpixel((x, y), (255, 0, 0)); pic.putpixel((799 - x, y), (255, 0, 0))
+    p = tmp_path / "sq.png"; pic.save(p)
+    out = polish.make_thumbnail(p, "", tmp_path / "t.jpg", (1080, 1920))
+    im = Image.open(out).convert("RGB")
+    assert im.size == (1080, 1920)
+    left, right = im.getpixel((10, 960)), im.getpixel((1069, 960))
+    assert left[0] > 180 and left[2] < 90 and right[0] > 180 and right[2] < 90      # both red edges survive

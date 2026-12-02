@@ -164,11 +164,27 @@ def _font(size: int):
     return ImageFont.load_default()
 
 
-def make_thumbnail(picture: Path, words: str, out: Path, size: tuple[int, int]) -> Path:
-    """The picture cropped to the thumbnail shape with the title words in bold white with a dark outline, as a JPEG under 1.9 MB."""
-    from PIL import Image, ImageDraw, ImageOps
+def fit_whole(src, size: tuple[int, int]):
+    """Fit the whole picture inside `size` without cropping; a darkened, blurred cover copy fills the bars.
+    A picture that already has the right shape (within 2 %) simply fills the frame."""
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
     w, h = size
-    im = ImageOps.fit(Image.open(picture).convert("RGB"), (w, h), Image.LANCZOS, centering=(0.5, 0.45))
+    if abs(src.width / src.height - w / h) <= 0.02 * (w / h):
+        return src.resize((w, h), Image.LANCZOS)
+    bg = ImageOps.fit(src, (w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(radius=max(w, h) // 40))
+    bg = ImageEnhance.Brightness(bg).enhance(0.7)
+    fg = ImageOps.contain(src, (w, h), Image.LANCZOS)
+    bg.paste(fg, ((w - fg.width) // 2, (h - fg.height) // 2))
+    return bg
+
+
+def make_thumbnail(picture: Path, words: str, out: Path, size: tuple[int, int]) -> Path:
+    """The whole picture (never cropped: a blurred copy fills any spare space) with the title words in bold white with a
+    dark outline, as a JPEG under 1.9 MB."""
+    from PIL import Image, ImageDraw
+    w, h = size
+    src = Image.open(picture).convert("RGB")
+    im = fit_whole(src, (w, h))
     txt = " ".join(words.split()).upper()
     if txt:
         d = ImageDraw.Draw(im)

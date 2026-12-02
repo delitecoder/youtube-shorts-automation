@@ -187,7 +187,7 @@ pre.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;o
 .prompt-actions{justify-content:space-between}
 .prompt-actions>.quiet:last-child{margin-right:-12px}
 .sheet>*+.list{margin-top:12px}
-.thumbrow{display:flex;gap:12px;align-items:flex-end}.thumbrow .thumb{width:96px;margin:0;flex:none}.thumbrow input{flex:1;min-width:0}
+.thumbrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.thumbrow .thumb{width:96px;margin:0;flex:none}.thumbrow .thumb.wide{width:170px}.thumbrow input{flex:1;min-width:0}
 .thumb.missing{content:""}
 .voicebox{margin-top:12px}.voicebox textarea{background:var(--surface)}
 .scenecard{border-top:1px solid var(--line);padding:16px 0 4px;margin:12px 0 0}
@@ -199,7 +199,8 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:600
 details.more summary::-webkit-details-marker{display:none}
 details.more summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
 details.more[open] summary::after{transform:rotate(45deg)}
-.thumb{display:block;width:120px;aspect-ratio:9/16;object-fit:cover;border-radius:12px;background:var(--surface-2);margin:6px 0}
+.thumb{display:block;width:120px;aspect-ratio:9/16;object-fit:contain;border-radius:12px;background:var(--surface-2);margin:6px 0}
+.thumb.wide{width:200px;aspect-ratio:16/9}
 .need{background:var(--orange-tint);color:var(--ink);border-radius:var(--r-row);padding:12px 14px}
 #daySteps{padding-left:20px;margin:4px 0;font-size:15px;color:var(--ink)}#daySteps li+li{margin-top:4px}
 video{width:100%;border-radius:var(--r-row);background:#000;max-height:68vh}

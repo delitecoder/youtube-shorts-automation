@@ -326,8 +326,13 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.locator("#publishList .sheet").last().getByText("Mark ready").click();
   await page.waitForFunction(() => [...document.querySelectorAll("#publishList .chip")].some((p) => p.textContent === "Ready"));
   check("nothing uploaded before Publish", calls.ytUpload === 0);
+  await page.evaluate(() => { window.__swaps = 0; window.__mo = new MutationObserver((m) => { window.__swaps += m.filter((x) => x.type === "childList").length; });
+    window.__mo.observe(document.getElementById("publishList"), { childList: true }); });
   await page.locator("#publishList .sheet").last().getByText("Publish", { exact: true }).click();
   await page.waitForFunction(() => [...document.querySelectorAll("#publishList .chip")].some((p) => p.textContent === "Uploaded"));
+  await page.waitForTimeout(400);
+  const swaps = await page.evaluate(() => { window.__mo.disconnect(); return window.__swaps; });
+  check("Publish re-renders the video list once, not at every step", swaps === 1, swaps);
   const queue = JSON.parse(Object.values(files).find((f) => f.name === "queue.json").body).items;
   const item = Object.values(queue)[0];
   check("upload uses the owner's default category", calls.ytMeta.snippet.categoryId === "27");
@@ -373,8 +378,13 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await page.click('nav [data-tab="videos"]');
   await page.waitForFunction(() => document.getElementById("publishList").textContent.includes("delete-me"));
   const delCard = page.locator("#publishList .sheet", { hasText: "delete-me" }).last();
+  await page.evaluate(() => { window.__swaps = 0; window.__mo = new MutationObserver((m) => { window.__swaps += m.filter((x) => x.type === "childList").length; });
+    window.__mo.observe(document.getElementById("publishList"), { childList: true }); });
   await delCard.getByText("Delete", { exact: true }).click();
   await page.waitForFunction(() => !document.getElementById("publishList").textContent.includes("delete-me"), null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+  const dswaps = await page.evaluate(() => { window.__mo.disconnect(); return window.__swaps; });
+  check("Delete re-renders the video list once", dswaps === 1, dswaps);
   check("Delete moves the video to the Drive trash and it leaves the list", Object.values(files).some((f) => f.name.includes("delete-me") && f.trashed));
 
   // Sign out
