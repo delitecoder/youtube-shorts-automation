@@ -81,7 +81,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: Number(process.env.WIDTH) || 390, height: Number(process.env.HEIGHT) || 844 });
   if (process.env.DARK) await page.emulateMedia({ colorScheme: "dark" });
   const ANCHOR = "Flat vector illustration in deep navy and warm amber with thick rounded outlines and soft grain";
   const HERO = "a small round robot courier with a yellow antenna and a blue visor";
@@ -388,9 +388,8 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   await sctx.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: GSI2 }));
   let failNext401 = false, dead = false;
   await sctx.route(/https:\/\/(www\.googleapis\.com|sheets\.googleapis\.com|youtubeanalytics\.googleapis\.com)\/.*/, (r) => {
-    const h = r.request().headers()["authorization"] || "";
     if (dead) return json(r, { error: { message: "revoked" } }, 401);
-    if (failNext401 && h.startsWith("Bearer s")) { failNext401 = false; return json(r, { error: { message: "expired" } }, 401); }
+    if (failNext401 && r.request().url().includes("probe=1")) { failNext401 = false; return json(r, { error: { message: "expired" } }, 401); }
     return fake(r);
   });
   await sctx.route("**/api/auth?action=*", (r) => {
@@ -418,7 +417,7 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   check("server mode: reload stays signed in without any click", !sawLogin && auth.n >= 2);
   await sp.waitForFunction(() => document.getElementById("who").textContent.includes("Test Owner"));
   const before = auth.n; failNext401 = true;
-  await sp.evaluate(() => window.Studio.api("https://www.googleapis.com/drive/v3/about?fields=user(displayName)"));
+  await sp.evaluate(() => window.Studio.api("https://www.googleapis.com/drive/v3/about?fields=user(displayName)&probe=1"));
   check("server mode: an expired token is renewed and the request retried", auth.n >= before + 1 && !failNext401 && !(await sp.isVisible("#login")), { before, after: auth.n, failNext401, login: await sp.isVisible("#login") });
   auth.cookie = false; dead = true;                          // session revoked elsewhere: every call is refused
   await sp.evaluate(() => { window.__t = window.Studio.token(); });

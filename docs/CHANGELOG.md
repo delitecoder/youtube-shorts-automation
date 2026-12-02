@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-02 — dashboard redesign
+- New visual system (DESIGN.md): owner palette with roles (plum structure, pink primary, orange needs-you), dark mode,
+  calm cards, one primary action per task, two-column Home and side rail on desktop.
+- States: skeleton loading, page-level error with Try again, busy buttons (no double submit), error toasts,
+  toasts no longer cover buttons, sticky Save settings, readable "last checked" times, no overlapping refreshes.
+
 ## 2026-12-02 — dashboard stays signed in
 - Server sign-in (`web/api/auth.js`): authorization-code flow, refresh token encrypted (AES-256-GCM) in an httpOnly
   cookie, access token renewed 5 min before expiry and on return to the tab, 401 → renew once → retry.

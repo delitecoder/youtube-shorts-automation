@@ -15,9 +15,9 @@
   let token = null, tokenClient = null, folders = {}, settings = {}, page = "home";
 
   // ---------- small helpers
-  function msg(text) {
-    const t = $("toast"); t.textContent = text; t.hidden = false;
-    clearTimeout(msg.t); msg.t = setTimeout(() => (t.hidden = true), 3500);
+  function msg(text, kind) {                                       // kind: "error" | "ok" | undefined
+    const t = $("toast"); t.textContent = text; t.dataset.kind = kind || ""; t.hidden = false;
+    clearTimeout(msg.t); msg.t = setTimeout(() => (t.hidden = true), kind === "error" ? 6000 : 3500);
   }
   function el(tag, text, cls) {
     const e = document.createElement(tag);
@@ -32,7 +32,22 @@
   const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
   function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-  function guard(fn) { return (...args) => Promise.resolve().then(() => fn(...args)).catch((e) => msg(e.message || String(e))); }
+  // Wraps a click/change handler: the button that started it shows a busy state and cannot be pressed twice.
+  function guard(fn) {
+    return (...args) => {
+      const ev = args[0], btn = ev && ev.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : null;
+      if (btn) { if (btn.getAttribute("aria-busy") === "true") return; btn.setAttribute("aria-busy", "true"); btn.disabled = true; }
+      return Promise.resolve().then(() => fn(...args)).catch((e) => msg(e.message || String(e), "error"))
+        .finally(() => { if (btn) { btn.removeAttribute("aria-busy"); btn.disabled = false; } });
+    };
+  }
+  function ago(iso) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60e3));
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min ago`;
+    if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
+    return `${Math.round(mins / 1440)} days ago`;
+  }
 
   // ---------- auth
   // Preferred: server session (web/api/auth.js keeps an encrypted refresh token in an httpOnly cookie), so the
@@ -239,7 +254,7 @@
       show("plan");
       await openDay({ date, title: topic, body: notes, format: kind });
       msg(`Planned for ${fmtD(date)}. Add images and your voice below.`);
-      if (await hasGeminiKey()) quickPrompts().catch((e) => msg(e.message));
+      if (await hasGeminiKey()) quickPrompts().catch((e) => msg(e.message, "error"));
     } finally { $("reqSend").disabled = false; }
   }
   async function loadRequests() {
@@ -381,10 +396,9 @@
     const when = `${settings.run_from || 6}:00 to ${settings.run_to || 22}:00${settings.run_weekdays_only ? " on weekdays" : ""}`;
     if (!s || !s.last_run_at) { b.className = "banner warn"; t.textContent = "Claude has not checked in yet. The first scheduled check runs within the hour."; b.hidden = false; return; }
     const mins = Math.round((Date.now() - new Date(s.last_run_at)) / 60e3);
-    const ago = mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
     if (s.outcome === "limit") { b.className = "banner warn"; t.textContent = `Claude is out of usage${s.note ? ": " + s.note : ""}. Requests wait until it resets.`; }
-    else if (active && mins > 130) { b.className = "banner warn"; t.textContent = `Claude has not run since ${fmtT(s.last_run_at)}. Its usage may be used up; requests wait until it resets.`; }
-    else { b.className = "banner ok"; t.textContent = `Claude checked ${ago}${s.note ? ": " + s.note : ""}. It works ${when} India time.`; }
+    else if (active && mins > 130) { b.className = "banner warn"; t.textContent = `Claude has not run since ${fmtT(s.last_run_at)} (${ago(s.last_run_at)}). Its usage may be used up; requests wait until it resets.`; }
+    else { b.className = "banner ok"; t.textContent = `Claude checked ${ago(s.last_run_at)}${s.note ? ": " + s.note : ""}. It works ${when} India time.`; }
     b.hidden = false;
   }
 
@@ -419,8 +433,8 @@
 
   async function loadHome() {
     loadClaudeStatus().catch(() => {});
-    loadPipeline().catch((e) => msg(e.message));
-    loadRequests().catch((e) => msg(e.message));
+    loadPipeline().catch((e) => msg(e.message, "error"));
+    loadRequests().catch((e) => msg(e.message, "error"));
     loadSuggestions().catch(() => {});
     loadNeeds().catch(() => {});
     const n = await readJsonByName("notifications.json", []);
@@ -931,7 +945,9 @@
     await writeJsonByName("insights.json", { generated_at: at, source: "dashboard", videos, summary: sum, findings: notes });
   }
 
-  async function loadLive() {
+  let liveBusy = null;
+  function loadLive() { if (!liveBusy) liveBusy = loadLiveNow().finally(() => { liveBusy = null; }); return liveBusy; }
+  async function loadLiveNow() {
     loadInsights(false).catch((e) => { $("insightMeta").textContent = "Could not read your videos: " + e.message; });
     const ch = await loadStats();
     $("liveAt").textContent = "Updated " + new Date().toLocaleTimeString();
@@ -1033,7 +1049,16 @@
     document.querySelectorAll("[data-page]").forEach((s) => (s.hidden = s.dataset.page !== next));
     document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === next ? "page" : "false"));
     const run = { home: loadHome, plan: loadRows, videos: () => window.StudioPublish.render(), channel: loadLive, settings: () => Promise.all([loadSettings(), loadRules()]) };
-    Promise.resolve().then(run[next]).catch((e) => msg(e.message));
+    const sec = document.querySelector(`[data-page="${next}"]`);
+    const stale = sec.querySelector(":scope > .page-error"); if (stale) stale.remove();
+    sec.dataset.state = "loading"; $("app").setAttribute("aria-busy", "true");
+    Promise.resolve().then(run[next]).then(() => { if (page === next) sec.dataset.state = "ready"; }).catch((e) => {
+      sec.dataset.state = "error";
+      const box = el("div", null, "page-error"); box.setAttribute("role", "alert");
+      box.appendChild(el("p", "This page could not load. " + (e.message || "")));
+      const retry = el("button", "Try again"); retry.onclick = () => show(next); box.appendChild(retry);
+      sec.prepend(box);
+    }).finally(() => { if (page === next) $("app").removeAttribute("aria-busy"); });
     window.scrollTo({ top: 0 });
   }
   async function onSignedIn() {
@@ -1043,7 +1068,7 @@
       $("who").textContent = me.user.displayName || me.user.emailAddress || "Signed in";
       if (me.user.emailAddress) store(HINT_KEY, me.user.emailAddress);
       await loadFolders(); await loadSettings(); schedulePoll(); show(page);
-    } catch (e) { msg(e.message); }
+    } catch (e) { msg(e.message, "error"); }
   }
 
   window.Studio = {

@@ -193,7 +193,7 @@
     await render();
   }
 
-  function guard(fn) { Promise.resolve().then(fn).catch((e) => S().msg(e.message || String(e))); }
+  function guard(fn) { Promise.resolve().then(fn).catch((e) => S().msg(e.message || String(e), "error")); }
 
   // ---------- Publish: the owner's click. Only path that uploads.
   async function publish(it) {
