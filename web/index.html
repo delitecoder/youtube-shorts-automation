@@ -138,6 +138,10 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
 #login .sheet{max-width:400px;padding:30px 24px}
 #login h1{margin-top:14px}
 #toast{position:fixed;left:16px;right:16px;bottom:84px;max-width:520px;margin:0 auto;background:var(--navy);color:var(--on-dark);padding:13px 16px;border-radius:var(--r-row);z-index:9;font-size:14px;box-shadow:var(--shadow)}
+#boot{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted,#667)}
+#boot[hidden]{display:none}
+.spinner{width:34px;height:34px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -147,7 +151,9 @@ nav button[aria-current="page"]{color:var(--pink-700);background:var(--pink-50)}
   <div class="acct"><span id="who"></span><button class="quiet" id="signout" hidden>Sign out</button></div>
 </header>
 
-<section id="login">
+<section id="boot" aria-live="polite"><div class="spinner" aria-hidden="true"></div><p>Opening your studio…</p></section>
+
+<section id="login" hidden>
   <div class="sheet coral">
     <img src="icon.svg" alt="" width="48" height="48">
     <h1>Your video studio</h1>

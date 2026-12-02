@@ -381,6 +381,51 @@ const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
   check("sign out returns to the sign-in screen", await page.isVisible("#signin"));
   check("no page errors", errors.length === 0, errors);
 
+  // ---- Server session (web/api/auth.js deployed with GOOGLE_CLIENT_SECRET): stays signed in, renews, retries on 401
+  const sctx = await browser.newContext();
+  const auth = { cookie: false, n: 0, revoked: false };
+  const GSI2 = `window.google={accounts:{oauth2:{initCodeClient:(c)=>({requestCode:()=>c.callback({code:"one-time-code"})}),initTokenClient:()=>{throw new Error("browser mode used")},revoke:(t,cb)=>cb&&cb()}}};`;
+  await sctx.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: GSI2 }));
+  let failNext401 = false, dead = false;
+  await sctx.route(/https:\/\/(www\.googleapis\.com|sheets\.googleapis\.com|youtubeanalytics\.googleapis\.com)\/.*/, (r) => {
+    const h = r.request().headers()["authorization"] || "";
+    if (dead) return json(r, { error: { message: "revoked" } }, 401);
+    if (failNext401 && h.startsWith("Bearer s")) { failNext401 = false; return json(r, { error: { message: "expired" } }, 401); }
+    return fake(r);
+  });
+  await sctx.route("**/api/auth?action=*", (r) => {
+    const a = new URL(r.request().url()).searchParams.get("action");
+    if (a === "exchange") { auth.cookie = true; auth.n++; return json(r, { access_token: "s" + auth.n, expires_in: 3599, kept: true }); }
+    if (a === "token") { if (!auth.cookie) return json(r, { error: "no session" }, 401); auth.n++; return json(r, { access_token: "s" + auth.n, expires_in: 3599 }); }
+    if (a === "signout") { auth.cookie = false; auth.revoked = true; return json(r, { ok: true }); }
+    return json(r, {}, 405);
+  });
+  const sp = await sctx.newPage();
+  sp.on("pageerror", (e) => errors.push("server-mode: " + e.message));
+  await sp.setViewportSize({ width: 390, height: 844 });
+  await sp.goto(BASE);
+  await sp.waitForSelector("#login:not([hidden])");
+  check("server mode: no session shows sign-in", await sp.isVisible("#signin"));
+  await sp.waitForFunction(() => !document.getElementById("signin").disabled);
+  await sp.click("#signin");
+  await sp.waitForSelector("#app:not([hidden])");
+  check("server mode: code sign-in opens the app", auth.cookie && !(await sp.isVisible("#login")));
+  await sp.reload();
+  let sawLogin = false;
+  sp.on("framenavigated", () => {});
+  await sp.waitForSelector("#app:not([hidden])", { timeout: 5000 });
+  sawLogin = await sp.isVisible("#login");
+  check("server mode: reload stays signed in without any click", !sawLogin && auth.n >= 2);
+  await sp.waitForFunction(() => document.getElementById("who").textContent.includes("Test Owner"));
+  const before = auth.n; failNext401 = true;
+  await sp.evaluate(() => window.Studio.api("https://www.googleapis.com/drive/v3/about?fields=user(displayName)"));
+  check("server mode: an expired token is renewed and the request retried", auth.n >= before + 1 && !failNext401 && !(await sp.isVisible("#login")), { before, after: auth.n, failNext401, login: await sp.isVisible("#login") });
+  auth.cookie = false; dead = true;                          // session revoked elsewhere: every call is refused
+  await sp.evaluate(() => { window.__t = window.Studio.token(); });
+  const res401 = await sp.evaluate(() => window.Studio.api("https://www.googleapis.com/drive/v3/about").then(() => "ok", (e) => e.message));
+  check("server mode: a dead session shows sign-in instead of looping", res401 === "Session expired" && await sp.isVisible("#login"), res401);
+  await sctx.close();
+
   await browser.close();
   const failed = results.filter((r) => !r.ok);
   console.log(JSON.stringify({ passed: results.length - failed.length, failed }, null, 1));

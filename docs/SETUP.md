@@ -50,3 +50,17 @@ python scripts/bootstrap.py --client-secret client_secret.json --approver YOUR_G
 2. Publisher deployed, `DRY_RUN=false` there and in Apps Script: approvals verified, still no upload.
 3. Publisher `UPLOAD_ENABLED=true`: approved videos upload **private**.
 4. Publisher `PUBLICATION_ENABLED=true`: approved videos are scheduled public at 19:30 IST.
+
+
+## Dashboard: stay signed in (one Vercel setting)
+The dashboard keeps you signed in through `web/api/auth.js`, which stores Google's refresh token encrypted in an
+httpOnly cookie. It needs one environment variable on the Vercel project (never in this repo or in chat):
+
+1. Google Cloud Console → APIs & Services → Credentials → the **Web application** OAuth client used by the dashboard
+   → copy its **Client secret**.
+2. Vercel → the dashboard project → Settings → Environment Variables → add `GOOGLE_CLIENT_SECRET` = that value
+   (Production, and Preview if you use it) → Save → redeploy (Deployments → ⋯ → Redeploy).
+3. Open the dashboard and sign in once (Google asks for consent once). After that, reloads and new days stay signed in.
+
+Until the variable exists the dashboard uses the browser-only sign-in: it asks again every hour, but with one click
+("Continue as …") and no consent screen. Sign out revokes the stored token at Google.

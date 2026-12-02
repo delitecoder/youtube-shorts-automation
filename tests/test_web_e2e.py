@@ -45,3 +45,10 @@ def test_video_streamer_answers_range_requests():
     r = subprocess.run(["node", str(ROOT / "tests" / "web" / "sw.test.js")], capture_output=True, text=True, timeout=60)
     report = json.loads(r.stdout or "{}")
     assert r.returncode == 0 and not report.get("failed"), report or r.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_auth_function_keeps_the_owner_signed_in_and_never_exposes_the_refresh_token():
+    r = subprocess.run(["node", str(ROOT / "tests" / "web" / "auth.test.js")], capture_output=True, text=True, timeout=60)
+    report = json.loads(r.stdout or "{}")
+    assert r.returncode == 0 and not report.get("failed"), report or r.stderr

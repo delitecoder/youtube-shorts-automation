@@ -34,49 +34,122 @@
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function guard(fn) { return (...args) => Promise.resolve().then(() => fn(...args)).catch((e) => msg(e.message || String(e))); }
 
-  // ---------- auth (token kept until it expires, so reloads stay signed in)
-  function initAuth() {
+  // ---------- auth
+  // Preferred: server session (web/api/auth.js keeps an encrypted refresh token in an httpOnly cookie), so the
+  // dashboard stays signed in across reloads and days; the 1-hour access token lives in memory only and is renewed
+  // before it expires. Fallback (GOOGLE_CLIENT_SECRET not set on Vercel yet): Google's browser token client, with
+  // the account remembered so signing in again is one click without the consent screen.
+  const HINT_KEY = "studio.hint";
+  let mode = "checking", tokenExp = 0, renewTimer = null, renewing = null;
+  function setToken(t, expiresIn) {
+    token = t; tokenExp = Date.now() + (Number(expiresIn) || 3600) * 1000;
+    const sw = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
+    if (sw) sw.postMessage({ type: "token", token });             // video streaming always uses the current token
+    clearTimeout(renewTimer);
+    if (mode === "server") renewTimer = setTimeout(() => renew().catch(() => {}), Math.max(30e3, tokenExp - Date.now() - 5 * 60e3));
+    else store(AUTH_KEY, { token, exp: tokenExp });
+  }
+  async function authCall(action, method, body) {
+    const r = await fetch(`api/auth?action=${action}`, { method, credentials: "same-origin", cache: "no-store",
+      headers: method === "POST" ? { "Content-Type": "application/json", "X-Studio": "1" } : {}, body: body ? JSON.stringify(body) : undefined });
+    let data = {}; try { data = await r.json(); } catch (e) {}
+    return { status: r.status, data };
+  }
+  async function renew() {                                          // one renewal at a time
+    if (mode !== "server") return false;
+    if (!renewing) renewing = authCall("token", "GET").then((r) => {
+      if (r.status === 200 && r.data.access_token) { setToken(r.data.access_token, r.data.expires_in); return true; }
+      return false;
+    }).catch(() => false).finally(() => { renewing = null; });
+    return renewing;
+  }
+  function setBoot(state) {                                         // checking | signedout
+    document.body.dataset.auth = state;
+    $("login").hidden = state !== "signedout";
+    $("boot").hidden = state !== "checking";
+  }
+  async function initAuth() {
     const bad = !C.CLIENT_ID || C.CLIENT_ID.startsWith("PASTE");
     $("cfgwarn").textContent = bad ? "Set CLIENT_ID in web/config.js first." : "";
-    $("signin").disabled = true;                     // enabled once Google sign-in has loaded
-    $("signin").textContent = bad ? "Sign in with Google" : "Loading…";
-    const saved = load(AUTH_KEY);
-    if (saved && saved.token && saved.exp > Date.now() + 60e3) { token = saved.token; onSignedIn(); }
+    $("signin").disabled = true; $("signin").textContent = "Loading…";
+    setBoot("checking");
+    let server = { status: 0, data: {} };
+    try { server = await authCall("token", "GET"); } catch (e) {}
+    if (server.status === 501) mode = "browser";
+    else if (server.status === 0 || server.status === 404) mode = "browser";     // local preview without functions
+    else mode = "server";
+    if (mode === "server" && server.status === 200 && server.data.access_token) { setToken(server.data.access_token, server.data.expires_in); onSignedIn(); }
+    else if (mode === "browser") {
+      const saved = load(AUTH_KEY);
+      if (saved && saved.token && saved.exp > Date.now() + 60e3) { setToken(saved.token, (saved.exp - Date.now()) / 1000); onSignedIn(); }
+    }
+    if (!token) setBoot("signedout");
+    const hint = load(HINT_KEY);
     const wait = setInterval(() => {
       if (!window.google || !google.accounts || !google.accounts.oauth2) return;
       clearInterval(wait);
-      tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: C.CLIENT_ID, scope: C.SCOPES,
-        callback: (r) => {
-          if (r.error) { msg("Sign-in failed: " + r.error); return; }
-          token = r.access_token;
-          store(AUTH_KEY, { token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 });
-          onSignedIn();
-        },
-        error_callback: (e) => msg("Sign-in was closed or blocked: " + (e && e.type || "unknown")),
-      });
-      if (!bad) { $("signin").disabled = false; $("signin").textContent = "Sign in with Google"; }
+      if (mode === "server") {
+        tokenClient = google.accounts.oauth2.initCodeClient({
+          client_id: C.CLIENT_ID, scope: C.SCOPES, ux_mode: "popup", login_hint: hint || undefined,
+          callback: (r) => {
+            if (r.error) { msg("Sign-in failed: " + r.error); return; }
+            authCall("exchange", "POST", { code: r.code, client_id: C.CLIENT_ID }).then((x) => {
+              if (x.status !== 200 || !x.data.access_token) { msg("Sign-in failed. Please try again."); return; }
+              if (!x.data.kept) msg("Signed in for this hour only. Sign in again and tick every box to stay signed in.");
+              setToken(x.data.access_token, x.data.expires_in); onSignedIn();
+            }).catch(() => msg("Sign-in failed: no connection."));
+          },
+          error_callback: (e) => msg("Sign-in was closed or blocked: " + (e && e.type || "unknown")),
+        });
+      } else {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: C.CLIENT_ID, scope: C.SCOPES,
+          callback: (r) => {
+            if (r.error) { msg("Sign-in failed: " + r.error); return; }
+            setToken(r.access_token, r.expires_in); onSignedIn();
+          },
+          error_callback: (e) => msg("Sign-in was closed or blocked: " + (e && e.type || "unknown")),
+        });
+      }
+      if (!bad) {
+        $("signin").disabled = false;
+        $("signin").textContent = hint ? `Continue as ${hint}` : "Sign in with Google";
+      }
     }, 150);
   }
   function signIn() {
     if (!tokenClient) return msg("Google sign-in is still loading, try again in a moment.");
-    tokenClient.requestAccessToken({ prompt: token ? "" : "consent" });
+    const hint = load(HINT_KEY);
+    if (mode === "server") tokenClient.requestCode();          // first time: Google asks for consent and returns a refresh token
+    else tokenClient.requestAccessToken(hint ? { prompt: "", login_hint: hint } : { prompt: "consent" });
   }
-  function signOut() {
-    if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token, () => {});
-    token = null; store(AUTH_KEY); location.reload();
+  async function signOut() {
+    clearTimeout(renewTimer);
+    if (mode === "server") await authCall("signout", "POST").catch(() => null);
+    else if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token, () => {});
+    token = null; store(AUTH_KEY); store(HINT_KEY); location.reload();
   }
   function showSignedOut(reason) {
-    token = null; store(AUTH_KEY);
-    $("login").hidden = false; $("app").hidden = true; $("tabs").hidden = true; $("signout").hidden = true; $("who").textContent = "";
+    token = null; clearTimeout(renewTimer); store(AUTH_KEY);
+    $("app").hidden = true; $("tabs").hidden = true; $("signout").hidden = true; $("who").textContent = "";
+    setBoot("signedout");
     if (reason) msg(reason);
   }
+  // Renew when the tab comes back after sleep (timers do not run while a phone is locked)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && token && tokenExp - Date.now() < 6 * 60e3) {
+      if (mode === "server") renew().then((ok) => { if (!ok) showSignedOut("Your session ended. Please sign in again."); });
+      else if (tokenExp <= Date.now()) showSignedOut("Your hour is up. Tap Continue to keep going.");
+    }
+  });
 
   async function api(url, opts = {}) {
     if (!token) throw new Error("Please sign in");
-    const headers = Object.assign({ Authorization: "Bearer " + token }, opts.headers || {});
-    const r = await fetch(url, Object.assign({}, opts, { headers }));
-    if (r.status === 401) { showSignedOut("Your session ended. Please sign in again."); throw new Error("Session expired"); }
+    if (mode === "server" && tokenExp - Date.now() < 60e3) await renew();
+    const go = () => fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: "Bearer " + token }, opts.headers || {}) }));
+    let r = await go();
+    if (r.status === 401 && mode === "server" && await renew()) r = await go();   // renew once, then retry
+    if (r.status === 401) { showSignedOut(mode === "server" ? "Your session ended. Please sign in again." : "Your hour is up. Tap Continue to keep going."); throw new Error("Session expired"); }
     if (!r.ok) {
       let detail = ""; try { detail = (await r.json()).error.message; } catch (e) {}
       throw new Error(`${r.status} ${detail || r.statusText}`.trim());
@@ -725,7 +798,7 @@
     note("Loading the video…"); p.onplaying = () => note(""); p.onloadeddata = () => note("");
     const sw = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
     if (sw) {                                   // stream: playback starts at once and seeking works
-      sw.postMessage({ type: "token", token });
+      sw.postMessage({ type: "token", token });        // (also re-sent on every renewal by setToken)
       p.src = `drive-stream/${encodeURIComponent(item.video_id)}`; p.load();
       p.onerror = () => { p.onerror = null; note("Streaming did not work. Downloading the whole video instead…"); downloadPlayer(item, p).catch((e) => note(`${e.message} You can still watch it in Drive with the link below.`)); };
       return;
@@ -964,10 +1037,11 @@
     window.scrollTo({ top: 0 });
   }
   async function onSignedIn() {
-    $("login").hidden = true; $("app").hidden = false; $("tabs").hidden = false; $("signout").hidden = false;
+    setBoot("signedin"); $("app").hidden = false; $("tabs").hidden = false; $("signout").hidden = false;
     try {
       const me = await api(`${DRIVE}/about?fields=user(displayName,emailAddress)`);
       $("who").textContent = me.user.displayName || me.user.emailAddress || "Signed in";
+      if (me.user.emailAddress) store(HINT_KEY, me.user.emailAddress);
       await loadFolders(); await loadSettings(); schedulePoll(); show(page);
     } catch (e) { msg(e.message); }
   }

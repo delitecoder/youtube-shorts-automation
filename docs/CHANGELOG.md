@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02 — dashboard stays signed in
+- Server sign-in (`web/api/auth.js`): authorization-code flow, refresh token encrypted (AES-256-GCM) in an httpOnly
+  cookie, access token renewed 5 min before expiry and on return to the tab, 401 → renew once → retry.
+  Needs `GOOGLE_CLIENT_SECRET` on Vercel (docs/SETUP.md); without it: one-click re-sign-in, no consent screen.
+
 ## 2026-12-01 (reference study) — editing style learned from three reference Shorts
 - Installed the official Remotion agent skills (`.claude/skills/remotion-*`).
 - `scripts/study_video.py`: downloads a video (on the owner's computer, YouTube blocks cloud IPs), cuts it into timestamped frames and contact
