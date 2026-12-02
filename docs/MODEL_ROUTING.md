@@ -17,7 +17,9 @@ Deterministic work (analytics maths, QC, normalisation, state, scheduling, simil
 | analytics-scientist, experiment-scientist | Sonnet | analytics guidance, experiments |
 | final-qc-director, code-reviewer, code-engineer | Sonnet | pre-submit check, code review and fixes |
 | studio-architect, release-manager | Opus | structural decisions, merges |
-| advisor | Fable | rare hard decisions; needs credits, so normally unused |
+| advisor | Opus | token plan at the start of each run; stuck quality loops and hard decisions (rules.md 13) |
+| creative-director | Sonnet | scores every video 0-100 with checklist + suggestions; never edits (rules.md 13.3) |
+| seo-strategist | Sonnet | internal + external keywords, metadata, SEO score 0-100 (rules.md 13) |
 
 Escalation: at most 2 hops, only for `validation_failed` or `low_confidence`; never silently upgrade a tier.
 The usage budget (`studio budget`) decides go_full / go_lean / wait / weekly_stop (docs/OPERATIONS.md).

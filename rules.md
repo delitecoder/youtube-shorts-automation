@@ -102,7 +102,7 @@ critical rules; a model instruction alone is never treated as a sufficient contr
 4. Route models by task (`config/models.yaml`):
    - Haiku for high-volume extraction;
    - Sonnet for production and engineering;
-   - Opus only for strategic or difficult decisions;
+   - Opus only for strategic or difficult decisions, and for the `advisor` (owner decision, 2026-12-02);
    - Python whenever no model is needed.
 
 ## 9. Self-improvement
@@ -168,3 +168,96 @@ how a video is edited. References are for style only: never reuse their footage,
 7. **Pace.** Reference clips run 9 to 19 s with a beat every 1 to 2 s. Our Shorts stay within the owner's length limit but no beat lasts longer than 5 s,
    and the last beat is a one-line recap.
 8. **Safe zones.** Keep the bottom 18 % and the top 8 % of a vertical frame free of text; captions never use a larger size than the headline.
+
+## 13. Quality loop: Explore → Create → Validate → Score → Refine (owner decision, 2026-12-02, strict)
+Every video goes through this loop, every iteration, in this order. No step is skipped; a step that fails sends the
+video back, never forward.
+
+### 13.1 Roles
+1. **Advisor = executive producer** (`advisor` agent, **Opus**). It manages the whole video process.
+   - **Start of run.** It writes the production plan for the day's videos:
+     - every step of 13.2;
+     - which subagent does each step;
+     - the creative direction to aim for;
+     - the round limits;
+     - the **token plan**, so the full daily output (one Short and one long video, section 11.2) is always made.
+       Effort per step may be cut to save tokens; quantity never.
+   - **At every gate** (after Validate, after each Creative Director score, after render, after each SEO score) it
+     reads the compact result JSON and decides the next action:
+     - which fixer gets which checklist items;
+     - re-check, render, or go to SEO;
+     - or stop at the round limit.
+   - It escalates hard trade-offs and repeated failures (the same item failing twice) with a concrete change of
+     approach.
+   - Answers are compact JSON (at most about 200 words).
+2. **Orchestrator** (main session, Opus) carries out the advisor's plan and gate decisions:
+   - It launches the named subagents. Subagents cannot launch subagents, so the orchestrator is the advisor's hands.
+   - It runs the deterministic Python steps, keeps checkpoints and the budget check, and never skips a gate.
+   - If an advisor decision would break this file or a CLAUDE.md hard rule, the rule wins and the orchestrator
+     tells the advisor why.
+3. **Creative Director** (`creative-director` agent):
+   - An expert in video editing, motion graphics, direction, scripting, sound design and sound effects, UI/UX
+     legibility and creativity.
+   - Scores the content 0 to 100 with the rubric in 13.3, returns a **checklist** (each item pass or fail), and gives
+     suggestions in plain words, each naming the agent that must fix it.
+   - Never edits files.
+4. **Fixers** apply the Creative Director's checklist, each in its own field:
+   - `storywriter`: script, hook, story;
+   - `scene-coder` and `visual-director`: motion graphics, layout, text;
+   - `audio-director` and `audio-engineer`: voice, music, sound effects;
+   - the orchestrator itself: small direct fixes.
+   A fixer fixes only what the checklist names, then reports what it changed.
+5. **SEO strategist** (`seo-strategist` agent):
+   - Analyses keywords internally (the channel's own search terms, top and weak videos, analytics insights) and
+     externally (search suggestions and what ranks for the topic now).
+   - Writes the title, description, tags, hashtags and pinned comment.
+   - Scores SEO 0 to 100 with its own checklist.
+   - Never uses clickbait, false claims or tags unrelated to the video (section 9.2 still protects accuracy).
+
+### 13.2 Flow for each video
+1. **Explore.**
+   - Read the content row, owner rules, last feedback, analytics insights and the research.
+   - Study 1 to 3 new reference videos (never reused, section 12).
+   - Get the advisor's token plan.
+2. **Create.** Write the script and storyboard, then build the scenes and the voice.
+3. **Validate** (deterministic first, free):
+   - storyboard validation and novelty checks;
+   - scene-frame stills;
+   - audio and video QC.
+   Any failure goes back to Create before any agent scoring.
+4. **Score.** The Creative Director scores the scene stills, script and audio plan, and returns score, checklist and
+   suggestions.
+5. **Refine.** Each failed checklist item goes to the agent named for it, which fixes it.
+6. **Check.**
+   - Re-run step 3 for what changed.
+   - The Creative Director re-checks the open checklist items and gives a new score.
+7. **Repeat** steps 5 and 6 until the score is **100** with every checklist item passed.
+   - Only then is the full video rendered.
+   - The Creative Director then scores the full render (review sheet, audio measurements), and steps 5 to 7 repeat on
+     it until 100.
+8. **SEO loop.** The SEO strategist writes the metadata and scores it. Refine and check until the SEO score is 100.
+9. **Submit** for approval (section 6 is unchanged; a score of 100 is never permission to publish).
+
+### 13.3 Creative Director rubric (100 points; 100 only when every checklist item passes)
+- Hook and story: 20
+- Clarity (a beginner understands every line): 15
+- Visual direction and motion graphics: 20
+- Sound design, music and sound effects: 15
+- Editing and pacing: 15
+- UI/UX legibility (text size, contrast, safe zones, alignment): 10
+- Originality: 5
+
+### 13.4 Token discipline (the loop must finish inside the run's budget)
+1. Deterministic checks run in Python before any model looks at the video. Agents get file paths and compact JSON,
+   not long prose.
+2. The same Creative Director and SEO agent continue through a video's rounds (message the existing agent), so
+   context is not rebuilt each round. Re-checks cover only what changed.
+3. Stills are checked before the full render; a full render happens only after the stills score 100.
+4. Round limits follow the usage budget:
+   - `go_full`: up to 6 creative rounds and 3 SEO rounds;
+   - `go_lean`: up to 3 creative rounds and 2 SEO rounds;
+   - `wait`: checkpoint and resume after the reset.
+   If the limit is reached below 100, the best-scoring version is submitted with its open checklist listed in the
+   approval notes, and the next run starts by fixing those items. Thresholds and checks are never lowered to reach 100.
+5. Each round records its score, checklist and token use in the checkpoint and the ledger, so later runs learn
+   which fixes worked.

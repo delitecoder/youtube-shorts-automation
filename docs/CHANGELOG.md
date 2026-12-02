@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02 — quality loop (rules.md §13)
+- Strict per-video loop: Explore → Create → Validate → Score → Refine → Check → repeat to 100 → render → re-score → SEO to 100.
+- Advisor runs on Opus and makes the run's token plan (cut effort, never quantity).
+- New agents: creative-director (score, checklist, suggestions) and seo-strategist (internal + external keywords, SEO score).
+
 ## 2026-12-02 — dashboard redesign
 - New visual system (DESIGN.md): owner palette with roles (plum structure, pink primary, orange needs-you), dark mode,
   calm cards, one primary action per task, two-column Home and side rail on desktop.

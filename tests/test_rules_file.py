@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RULES_SHA256 = "8675470dbbf9b2e8e023e64f3d8c51be02ed28ecfc795bf16d845a265267c32f"
+RULES_SHA256 = "71cc6971253c24591eccd37ea8c7e2f13a137ac9d8cdb739945d52d5d46dff45"
 
 
 def test_rules_file_unchanged_and_referenced():
@@ -18,5 +18,6 @@ def test_rules_cover_required_sections():
     text = (ROOT / "rules.md").read_text()
     for heading in ("Editorial identity", "Research and factual integrity", "Creative quality", "Audio quality",
                     "Copyright and licensing", "Approval and publishing", "Reliability and recovery",
-                    "Resource limits", "Self-improvement", "Security"):
+                    "Resource limits", "Self-improvement", "Security",
+                    "Quality loop", "Creative Director rubric", "Token discipline"):
         assert heading in text, heading
