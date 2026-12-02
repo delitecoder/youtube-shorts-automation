@@ -83,7 +83,7 @@ section.page>h1,section.page>.item:first-child{margin-bottom:4px}
 
 /* buttons: primary (one per task) · secondary · quiet link */
 button{font:500 15px/1.1 var(--font);cursor:pointer;border-radius:var(--r-ctl);padding:0 18px;min-height:var(--control-h);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);transition:background-color .15s ease-out,border-color .15s ease-out,transform .1s ease-out;position:relative}
-@media (hover:hover){button:hover{background:color-mix(in srgb,var(--primary) 6%,var(--surface));border-color:var(--primary)}}
+@media (hover:hover){button:hover{background:color-mix(in srgb,var(--primary) 6%,var(--surface));border-color:var(--line-strong)}}
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default;transform:none}
 .primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:600}
@@ -125,6 +125,7 @@ label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:14p
 .list>*:last-child{border-bottom:0;padding-bottom:0}
 .list>.showall{padding:8px 0 0}
 .list>.empty{background:transparent;padding:6px 0;color:var(--muted)}
+.list>.empty:only-child{padding:0}
 .item{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .grow{flex:1;min-width:0}
 .title{font-weight:600;overflow-wrap:anywhere}
@@ -250,7 +251,7 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
   section[data-page="home"]{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
   section[data-page="home"]>*+*{margin-top:0}
   section[data-page="home"]>#claudeStatus,section[data-page="home"]>.page-error{grid-column:1/-1}
-  .col-side{padding-top:calc(26px * 1.25 + 14px)}
+  .col-side{padding-top:calc(26px * 1.25 + 6px)}
   section[data-page="settings"],section[data-page="plan"],section[data-page="videos"],section[data-page="channel"]{max-width:760px}
   #sSave[data-dirty]{bottom:16px}
   #toast{bottom:24px;left:auto;right:24px;width:320px;margin:0}
