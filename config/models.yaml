@@ -40,7 +40,7 @@ tasks:
   editorial_direction:    {model: opus,   max_output_tokens: 3000, retries: 0, escalate_to: null}
   source_arbitration:     {model: opus,   max_output_tokens: 3000, retries: 0, escalate_to: null}
   release_review:         {model: opus,   max_output_tokens: 4000, retries: 0, escalate_to: null}
-  advisor_token_plan:     {model: opus,   max_output_tokens: 600,  retries: 0, escalate_to: null}   # rules.md 13.1.2
+  advisor_production:     {model: opus,   max_output_tokens: 800,  retries: 0, escalate_to: null}   # plan + gates, rules.md 13.1.1
   creative_direction:     {model: sonnet, max_output_tokens: 2500, retries: 1, escalate_to: opus}   # creative-director, rules.md 13
   seo_strategy:           {model: sonnet, max_output_tokens: 2500, retries: 1, escalate_to: opus}   # seo-strategist, rules.md 13
 escalation:

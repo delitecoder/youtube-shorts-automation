@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RULES_SHA256 = "71cc6971253c24591eccd37ea8c7e2f13a137ac9d8cdb739945d52d5d46dff45"
+RULES_SHA256 = "ec253b8628ff8ca42e45751d17d4755b137836e64506f354230e1429d78aeaef"
 
 
 def test_rules_file_unchanged_and_referenced():

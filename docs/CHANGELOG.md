@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02 — Advisor manages the whole video process
+- rules.md 13.1/13.2 (owner-authorised): the advisor (Opus) is the executive producer; it writes the production plan
+  (steps, subagents, direction, limits, token plan) and decides at every gate. The main session executes with the
+  named subagents. `config/models.yaml`: `advisor_production`.
+
 ## 2026-12-02 — quality loop (rules.md §13)
 - Strict per-video loop: Explore → Create → Validate → Score → Refine → Check → repeat to 100 → render → re-score → SEO to 100.
 - Advisor runs on Opus and makes the run's token plan (cut effort, never quantity).

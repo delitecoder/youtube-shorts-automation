@@ -17,7 +17,7 @@ Deterministic work (analytics maths, QC, normalisation, state, scheduling, simil
 | analytics-scientist, experiment-scientist | Sonnet | analytics guidance, experiments |
 | final-qc-director, code-reviewer, code-engineer | Sonnet | pre-submit check, code review and fixes |
 | studio-architect, release-manager | Opus | structural decisions, merges |
-| advisor | Opus | token plan at the start of each run; stuck quality loops and hard decisions (rules.md 13) |
+| advisor | Opus | executive producer: production + token plan, decision at every quality-loop gate (rules.md 13.1.1) |
 | creative-director | Sonnet | scores every video 0-100 with checklist + suggestions; never edits (rules.md 13.3) |
 | seo-strategist | Sonnet | internal + external keywords, metadata, SEO score 0-100 (rules.md 13) |
 

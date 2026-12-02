@@ -25,8 +25,10 @@ Resuming? The SessionStart hook prints the durable checkpoint; trust it over mem
 - No AI video-generation models for daily videos; every video must be original (`studio plan` /
   `studio novelty` block reuse of a hook, script, scene sequence or animation code).
 - Deterministic work is Python (`python -m studio …`); subagents only for research, writing and review.
-- Every video runs the rules.md §13 quality loop: advisor (Opus) token plan → create → validate →
-  creative-director score + checklist → fixers → re-check until 100 → render → re-score → seo-strategist until 100.
+- Every video runs the rules.md §13 quality loop. The advisor (Opus) is the executive producer: it plans the whole
+  process and decides at every gate, and the main session executes with the named subagents: create → validate →
+  creative-director score + checklist → advisor gate → fixers → re-check until 100 → render → re-score →
+  seo-strategist until 100.
 
 ## Where things are
 | What | Where |

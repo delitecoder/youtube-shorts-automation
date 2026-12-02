@@ -218,7 +218,7 @@ video back, never forward.
 1. **Explore.**
    - Read the content row, owner rules, last feedback, analytics insights and the research.
    - Study 1 to 3 new reference videos (never reused, section 12).
-   - Get the advisor's token plan.
+   - Get the advisor's production plan, which includes the token plan.
 2. **Create.** Write the script and storyboard, then build the scenes and the voice.
 3. **Validate** (deterministic first, free):
    - storyboard validation and novelty checks;
@@ -227,7 +227,8 @@ video back, never forward.
    Any failure goes back to Create before any agent scoring.
 4. **Score.** The Creative Director scores the scene stills, script and audio plan, and returns score, checklist and
    suggestions.
-5. **Refine.** Each failed checklist item goes to the agent named for it, which fixes it.
+5. **Refine.** At this gate the advisor decides who fixes what. Each failed checklist item goes to the subagent the
+   advisor assigns, which fixes only that item.
 6. **Check.**
    - Re-run step 3 for what changed.
    - The Creative Director re-checks the open checklist items and gives a new score.
@@ -235,6 +236,7 @@ video back, never forward.
    - Only then is the full video rendered.
    - The Creative Director then scores the full render (review sheet, audio measurements), and steps 5 to 7 repeat on
      it until 100.
+   - Every score goes to the advisor first, as a gate decision. The orchestrator never skips a gate.
 8. **SEO loop.** The SEO strategist writes the metadata and scores it. Refine and check until the SEO score is 100.
 9. **Submit** for approval (section 6 is unchanged; a score of 100 is never permission to publish).
 
@@ -250,8 +252,9 @@ video back, never forward.
 ### 13.4 Token discipline (the loop must finish inside the run's budget)
 1. Deterministic checks run in Python before any model looks at the video. Agents get file paths and compact JSON,
    not long prose.
-2. The same Creative Director and SEO agent continue through a video's rounds (message the existing agent), so
-   context is not rebuilt each round. Re-checks cover only what changed.
+2. The same advisor, Creative Director and SEO agent continue through a video's rounds (message the existing agent),
+   so context is not rebuilt each round. Re-checks cover only what changed, and gate inputs and outputs are compact
+   JSON.
 3. Stills are checked before the full render; a full render happens only after the stills score 100.
 4. Round limits follow the usage budget:
    - `go_full`: up to 6 creative rounds and 3 SEO rounds;

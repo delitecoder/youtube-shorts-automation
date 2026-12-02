@@ -5,10 +5,12 @@ here). Directive names are aliases: `research`→`record-research`, `produce`→
 `publish`→`reconcile`; `qc`, `report`, `approve` (read-only status) and `playlist` are native.
 Recovery after an interruption: see docs/RECOVERY.md. Model routing: docs/MODEL_ROUTING.md.
 
-**Quality loop (rules.md section 13, strict, every video):** Explore (brief, research, references, insights,
-**advisor token plan, Opus**) → Create (script, storyboard, scenes, voice) → Validate (Python checks, novelty,
-scene-frames, QC) → Score (**creative-director**: score, checklist, suggestions) → Refine (each failed item to the
-named fixer) → Check (re-validate changed parts; creative-director re-checks and re-scores) → repeat until 100, then
+**Quality loop (rules.md section 13, strict, every video).** The **advisor (Opus) is the executive producer**: it writes
+the production plan (steps, subagents, direction, round limits, token plan) and decides at every gate; you (main
+session) execute its decisions with the named subagents. Explore (brief, research, references, insights,
+**advisor production plan**) → Create (script, storyboard, scenes, voice) → Validate (Python checks, novelty,
+scene-frames, QC) → Score (**creative-director**: score, checklist, suggestions) → **advisor gate** → Refine (each failed
+item to the fixer the advisor assigns) → Check (re-validate changed parts; creative-director re-checks and re-scores) → repeat until 100, then
 the full render, scored again until 100 → **seo-strategist** loop until SEO 100 → submit. Keep the same
 creative-director/seo-strategist agent for a video's rounds (SendMessage). Round limits per budget: go_full 6/3,
 go_lean 3/2; at the limit, submit the best version with its open checklist in the approval notes.
