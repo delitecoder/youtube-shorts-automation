@@ -83,11 +83,13 @@ section.page>h1,section.page>.item:first-child{margin-bottom:4px}
 
 /* buttons: primary (one per task) · secondary · quiet link */
 button{font:500 15px/1.1 var(--font);cursor:pointer;border-radius:var(--r-ctl);padding:0 18px;min-height:var(--control-h);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);transition:background-color .15s ease-out,border-color .15s ease-out,transform .1s ease-out;position:relative}
-@media (hover:hover){button:hover{background:color-mix(in srgb,var(--primary) 6%,var(--surface));border-color:var(--line-strong)}}
+@media (hover:hover){button:hover{background:var(--surface);border-color:var(--primary);color:var(--primary)}}
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default;transform:none}
 .primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:600}
-.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)!important}
+.sheet.sun button:not(.primary):hover{color:var(--on-plum)}
+.page-error button:hover{color:var(--bad)}
 .quiet{border-color:transparent;background:transparent;color:var(--primary);font-weight:600;padding:0 12px;min-height:44px;margin-inline:-12px}
 .actions>.quiet,.item>.quiet{margin-inline:0}
 .actions>.quiet:first-child{margin-left:-12px}.item>.quiet:last-child{margin-right:-12px}
@@ -202,6 +204,7 @@ details.more summary::after{content:"";width:8px;height:8px;border-right:2px sol
 details.more[open] summary::after{transform:rotate(45deg)}
 .thumb{display:block;width:120px;aspect-ratio:9/16;object-fit:contain;border-radius:12px;background:var(--surface-2);margin:6px 0}
 .thumb.wide{width:200px;aspect-ratio:16/9}
+.thumbcanvas{display:block;width:100%;max-width:320px;border-radius:12px;background:var(--surface-2);margin-top:12px}
 .need{background:var(--orange-tint);color:var(--ink);border-radius:var(--r-row);padding:12px 14px}
 #daySteps{padding-left:20px;margin:4px 0;font-size:15px;color:var(--ink)}#daySteps li+li{margin-top:4px}
 video{width:100%;border-radius:var(--r-row);background:#000;max-height:68vh}

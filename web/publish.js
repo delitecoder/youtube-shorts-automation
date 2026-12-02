@@ -69,7 +69,20 @@
     const real = $("publishList");
     const box = document.createDocumentFragment();
     const [videos, q] = await Promise.all([listVideos(), loadQueue()]);
-    const swap = () => { const y = window.scrollY; real.replaceChildren(box); window.scrollTo({ top: y }); };
+    const swap = () => {
+      // Keep what the owner was typing in other cards, and where the cursor was, across the rebuild
+      const fields = (root) => [...root.querySelectorAll(".sheet[data-id]")].flatMap((c) =>
+        [...c.querySelectorAll("input:not([type=file]),textarea")].map((x, i) => [c.dataset.id + "#" + i, x]));
+      const before = new Map(fields(real).filter(([, x]) => x._init !== undefined && x.value !== x._init).map(([k, x]) => [k, x]));
+      const focus = fields(real).find(([, x]) => x === document.activeElement);
+      fields(box).forEach(([, x]) => { x._init = x.value; });
+      const y = window.scrollY; real.replaceChildren(box); window.scrollTo({ top: y });
+      fields(real).forEach(([k, x]) => {
+        const old = before.get(k);
+        if (old && old._init === x._init) x.value = old.value;          // only if the saved value did not change meanwhile
+        if (focus && focus[0] === k) x.focus({ preventScroll: true });
+      });
+    };
     const toArchive = await S().archiveSweep(q.items);
     if (toArchive.length) {
       const a = S().el("div", "", "sheet");
@@ -92,7 +105,7 @@
   }
 
   function card(it, q) {
-    const c = S().el("div", "", "sheet");
+    const c = S().el("div", "", "sheet"); c.dataset.id = it.video_id;
     const head = S().el("div", "", "item");
     const nameBox = S().el("div", "", "grow");
     nameBox.appendChild(S().el("div", it.title || "Untitled video", "title"));
@@ -325,16 +338,22 @@
     let fit = "fit";
     [["fit", "Whole picture"], ["fill", "Fill (crops edges)"]].forEach(([v, t]) => { const b = S().el("button", t); b.dataset.v = v; b.setAttribute("aria-pressed", String(v === fit));
       b.onclick = () => { fit = v; fitSeg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }; fitSeg.appendChild(b); });
-    const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; canvas.style.cssText = "width:100%;max-width:320px;border-radius:12px;background:#111;display:none";
+    const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; canvas.className = "thumbcanvas"; canvas.hidden = true;
     let img = null;
     function draw() {
-      if (!img) return; canvas.style.display = "block";
+      if (!img) return; canvas.hidden = false;
       const g = canvas.getContext("2d");
       const cover = Math.max(W / img.width, H / img.height), cw = img.width * cover, ch = img.height * cover;
       g.clearRect(0, 0, W, H);
       if (fit === "fill") g.drawImage(img, (W - cw) / 2, (H - ch) / 2, cw, ch);
       else {
-        g.save(); g.filter = "blur(28px) brightness(0.7)"; g.drawImage(img, (W - cw) / 2 - 40, (H - ch) / 2 - 40, cw + 80, ch + 80); g.restore();
+        if ("filter" in g) { g.save(); g.filter = "blur(28px) brightness(0.7)"; g.drawImage(img, (W - cw) / 2 - 40, (H - ch) / 2 - 40, cw + 80, ch + 80); g.restore(); }
+        else {                                     // Safari before 18 has no canvas filter: downscale, then upscale = soft blur
+          const sm = document.createElement("canvas"); sm.width = Math.max(1, Math.round(W / 16)); sm.height = Math.max(1, Math.round(H / 16));
+          sm.getContext("2d").drawImage(img, (sm.width - cw / 16) / 2, (sm.height - ch / 16) / 2, cw / 16, ch / 16);
+          g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(sm, 0, 0, W, H);
+          g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(0, 0, W, H);
+        }
         const r = Math.min(W / img.width, H / img.height), dw = img.width * r, dh = img.height * r;
         g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
       }
@@ -352,7 +371,7 @@
     }
     pic.onchange = () => { const f = pic.files[0]; if (!f) return; const im = new Image(); im.onload = () => { img = im; draw(); }; im.src = URL.createObjectURL(f); };
     words.oninput = draw;
-    const save = S().el("button", "Save this thumbnail", "primary"); save.disabled = !editable;
+    const save = S().el("button", "Save this thumbnail", "wide"); save.disabled = !editable;
     save.onclick = () => guard(async () => {
       if (!img) return S().msg("Choose your picture first.");
       let blob = null;
