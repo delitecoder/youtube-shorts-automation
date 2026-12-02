@@ -30,10 +30,10 @@
 }
 @media (prefers-color-scheme: dark){:root{
   color-scheme:dark;
-  --bg:#150A1A;--surface:#1F1126;--surface-2:#291833;--line:#3A2346;--line-strong:#523263;
+  --bg:#150A1A;--surface:#1F1126;--surface-2:#291833;--line:#4A2E58;--line-strong:#664079;
   --ink:#F8ECF3;--muted:#CDB3D3;--faint:#A68DAD;
-  --plum:#33183F;--on-plum:#FFFFFF;--on-plum-2:#E2C8E7;
-  --primary:#FF5C93;--primary-hover:#FF7AA7;--on-primary:#2A0613;--primary-tint:#3D1430;
+  --plum:#4A1E5E;--on-plum:#FFFFFF;--on-plum-2:#EBD3F0;
+  --primary:#F0518A;--primary-hover:#FF6E9E;--on-primary:#24040F;--primary-tint:#3D1430;
   --orange:#FF9F66;--orange-fill:#FF8A47;--orange-tint:#3A1F14;
   --ok:#62D6A2;--ok-tint:#123528;--warn:#FFBE6B;--warn-tint:#3A2711;--bad:#FF8592;--bad-tint:#3E1621;
   --shadow-1:0 1px 2px rgba(0,0,0,.35),0 12px 28px -18px rgba(0,0,0,.6);
@@ -51,7 +51,7 @@ a{color:var(--primary);text-underline-offset:3px}
 :focus-visible{outline:3px solid var(--primary);outline-offset:2px;border-radius:6px}
 
 /* header */
-.top{position:sticky;top:0;z-index:6;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);display:flex;align-items:center;justify-content:space-between;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:6;background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
 .brand img{width:30px;height:30px;border-radius:9px}
 .acct{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;min-width:0}
@@ -62,7 +62,9 @@ main{max-width:720px;margin:0 auto;padding:20px 16px calc(var(--nav-h) + 40px + 
 section.page>*+*{margin-top:16px}
 .col>*+*{margin-top:16px}
 section.page>h1,section.page>.item:first-child{margin-bottom:4px}
-.sub{color:var(--muted);font-size:14px}
+.sub{color:var(--muted);font-size:15px}
+.label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 6px}
+.field-note:empty{display:none}
 #app[aria-busy="true"]::before{content:"";position:fixed;left:0;right:0;top:0;height:3px;z-index:20;background:linear-gradient(90deg,transparent,var(--primary),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:bar 1.1s ease-in-out infinite}
 @keyframes bar{from{background-position:-40% 0}to{background-position:140% 0}}
 
@@ -72,11 +74,12 @@ section.page>h1,section.page>.item:first-child{margin-bottom:4px}
 .sheet>h2:first-child{display:flex;align-items:center;gap:8px}
 .sheet.sun{background:var(--plum);border-color:transparent;color:var(--on-plum)}
 .sheet.sun .sub,.sheet.sun .figure span,.sheet.sun .field-note{color:var(--on-plum-2)}
-.sheet.sun .list>*{background:rgba(255,255,255,.08);color:var(--on-plum)}
+.sheet.sun .list>*{border-color:rgba(255,255,255,.16);color:var(--on-plum)}
 .sheet.sun .list>.empty{background:transparent;color:var(--on-plum-2)}
 .sheet.sun .figure b{color:var(--on-plum)}
 .sheet.sun button:not(.primary){background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);color:var(--on-plum)}
 .sheet.sky,.sheet.coral,.sheet.mint,.sheet.lilac{background:var(--surface)}
+.col-main>.sheet.mint:has(.list>.empty:only-child),.col-side>.sheet:has(#notes>.empty:only-child){display:none}
 
 /* buttons: primary (one per task) · secondary · quiet link */
 button{font:500 15px/1.1 var(--font);cursor:pointer;border-radius:var(--r-ctl);padding:0 18px;min-height:var(--control-h);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);transition:background-color .15s ease-out,border-color .15s ease-out,transform .1s ease-out;position:relative}
@@ -85,39 +88,48 @@ button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default;transform:none}
 .primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:600}
 .primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
-.quiet{border-color:transparent;background:transparent;color:var(--primary);font-weight:600;padding:0 10px;min-height:40px}
+.quiet{border-color:transparent;background:transparent;color:var(--primary);font-weight:600;padding:0 12px;min-height:44px;margin-inline:-12px}
+.actions>.quiet,.item>.quiet{margin-inline:0}
+.actions>.quiet:first-child{margin-left:-12px}.item>.quiet:last-child{margin-right:-12px}
+.quiet.danger{color:var(--bad)}.quiet.danger:hover{background:var(--bad-tint)}
 .quiet:hover{background:var(--primary-tint)}
 .wide{width:100%}
 button[aria-busy="true"]{color:transparent!important;opacity:1}
 button[aria-busy="true"]::after{content:"";position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2px solid var(--muted);border-right-color:transparent;animation:spin .7s linear infinite}
 .primary[aria-busy="true"]::after{border-color:var(--on-primary);border-right-color:transparent}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pub-actions{display:grid;gap:10px;margin-top:16px}
+.pub-actions .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.more-actions{align-items:center}
 
 /* fields */
 input,textarea,select{width:100%;font:400 16px/1.4 var(--font);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-ctl);padding:12px 14px;min-height:var(--control-h);transition:border-color .15s,background-color .15s}
 input:hover,textarea:hover,select:hover{border-color:var(--line-strong)}
 input:focus-visible,textarea:focus-visible,select:focus-visible{outline:none;border-color:var(--primary);background:var(--surface);box-shadow:0 0 0 3px var(--primary-tint)}
 textarea{min-height:104px;resize:vertical}
+input[type=number]{max-width:140px}input[type=time]{max-width:200px}
 input::placeholder,textarea::placeholder{color:var(--faint)}
 input[type=file]{padding:8px;cursor:pointer}
 input[type=file]::file-selector-button{font:600 14px var(--font);border:0;border-radius:9px;background:var(--plum);color:var(--on-plum);padding:9px 14px;margin-right:12px;cursor:pointer}
 label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 6px}
-.field-note{font-size:13px;color:var(--muted);margin-top:6px}
+.field-note{font-size:14px;color:var(--muted);margin-top:6px}
 .seg{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-ctl);padding:4px;gap:4px}
-.seg button{flex:1;border:0;background:transparent;min-height:40px;color:var(--muted);border-radius:9px;padding:0 8px;font-size:14px}
+.seg button{flex:1;border:0;background:transparent;min-height:44px;color:var(--muted);border-radius:9px;padding:0 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .seg button:hover{background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(46,19,56,.12),0 0 0 1px var(--line-strong)}
 
 /* lists */
 .list{list-style:none;margin:0;padding:0}
-.list>*{padding:12px 14px;background:var(--surface-2);border-radius:var(--r-row);margin-bottom:8px}
-.list>*:last-child{margin-bottom:0}
+.list>*{padding:12px 0;background:transparent;border-bottom:1px solid var(--line)}
+.list>*:first-child{padding-top:4px}
+.list>*:last-child{border-bottom:0;padding-bottom:0}
+.list>.showall{padding:8px 0 0}
 .list>.empty{background:transparent;padding:6px 0;color:var(--muted)}
 .item{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .grow{flex:1;min-width:0}
 .title{font-weight:600;overflow-wrap:anywhere}
 .empty{color:var(--muted)}
-.chip{display:inline-block;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;background:var(--surface);color:var(--muted);white-space:nowrap;border:1px solid var(--line)}
+.chip{display:inline-block;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;background:var(--surface);color:var(--muted);white-space:nowrap;border:1px solid var(--line)}
 .chip.ok{background:var(--ok-tint);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-tint);color:var(--warn);border-color:transparent}.chip.bad{background:var(--bad-tint);color:var(--bad);border-color:transparent}
 
 /* loading skeletons: any list that has not been filled yet */
@@ -145,43 +157,57 @@ label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:14p
 #pipeline>li:first-child .track li{background:rgba(255,255,255,.22)}
 #pipeline>li:first-child .track li.done{background:#FF8FB4}
 #pipeline>li:first-child .track li.now{background:var(--orange-fill)}
-.stage{font-size:13px;margin-top:8px;color:var(--muted)}
+.track-labels{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:6px 0 0;padding:0;font-size:12px;color:var(--muted)}
+.track-labels li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-labels li.now{color:var(--ink);font-weight:600}
+#pipeline>li:first-child .track-labels{color:var(--on-plum-2)}#pipeline>li:first-child .track-labels li.now{color:var(--on-plum)}
+.stage{font-size:14px;margin-top:8px;color:var(--muted)}
 .stage b{font-weight:600;color:var(--ink)}
 
 /* status and errors */
 .banner{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-row);padding:12px 14px;font-size:14px}
 .banner::before{content:"";flex:none;width:8px;height:8px;margin-top:7px;border-radius:50%;background:var(--ok)}
 .banner.warn{background:var(--warn-tint);border-color:transparent;color:var(--warn)}
+.banner.info::before{background:var(--muted)}
 .banner.warn::before{background:var(--warn)}
 .page-error{background:var(--bad-tint);color:var(--bad);border-radius:var(--r-row);padding:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .page-error p{margin:0;flex:1 1 200px}
-.page-error button{border-color:currentColor;color:var(--bad);background:transparent;min-height:40px}
+.page-error button{border-color:currentColor;color:var(--bad);background:transparent;min-height:44px}
 
 /* numbers */
-.figures{display:flex;gap:32px;flex-wrap:wrap}
+.figures{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-end}
+.figures>*+*,.sheet.figures>*+*{margin-top:0}
 .figure b{display:block;font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.01em}
 .figure span{font-size:13px;color:var(--muted)}
 
 /* plan / brief / player */
-pre{white-space:pre-wrap;background:var(--surface-2);border-radius:var(--r-row);padding:12px;margin:6px 0;font:400 14px/1.55 var(--font);color:var(--ink)}
-.scenecard{background:var(--surface-2);border-radius:var(--r-row);padding:14px;margin:12px 0}
+pre{white-space:pre-wrap;background:transparent;border-left:3px solid var(--line-strong);padding:2px 0 2px 12px;margin:6px 0;font:400 15px/1.55 var(--font);color:var(--ink)}
+pre.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.copyblock{margin-top:14px}.copyrow{display:flex;gap:8px;align-items:flex-start}.copyrow pre{flex:1;min-width:0}.copyrow .quiet{margin:2px -12px 0 0}
+.prompt-actions{justify-content:space-between}
+.voicebox{margin-top:12px}.voicebox textarea{background:var(--surface)}
+.scenecard{border-top:1px solid var(--line);padding:16px 0 4px;margin:12px 0 0}
 .scenecard>*+*{margin-top:8px}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatch{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .swatch i{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);display:inline-block}
-details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:600;color:var(--muted);min-height:44px;display:flex;align-items:center}
+details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:600;color:var(--primary);min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details.more[open] summary::after{transform:rotate(45deg)}
+.thumb{display:block;width:120px;aspect-ratio:9/16;object-fit:cover;border-radius:12px;background:var(--surface-2);margin:6px 0}
 .need{background:var(--orange-tint);color:var(--ink);border-radius:var(--r-row);padding:12px 14px}
-#daySteps{padding-left:20px;margin:4px 0}#daySteps li+li{margin-top:4px}
+#daySteps{padding-left:20px;margin:4px 0;font-size:15px;color:var(--ink)}#daySteps li+li{margin-top:4px}
 video{width:100%;border-radius:var(--r-row);background:#000;max-height:68vh}
 .rec{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bad);margin-right:6px;animation:pulse 1s ease-in-out infinite}
-.answer{white-space:pre-wrap;background:var(--surface-2);color:var(--ink);border-radius:var(--r-row);padding:14px}
+.answer{white-space:pre-wrap;border-left:3px solid var(--line-strong);padding:2px 0 2px 12px;color:var(--ink)}
 
 /* settings: the save button stays in reach while you scroll */
-#sSave{position:sticky;bottom:calc(var(--nav-h) + 12px + env(safe-area-inset-bottom));z-index:4;box-shadow:var(--shadow-2)}
+#sSave[data-dirty]{position:sticky;bottom:calc(var(--nav-h) + 12px + env(safe-area-inset-bottom));z-index:4;box-shadow:var(--shadow-1)}
 
 /* bottom tabs (phone) */
 nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
-nav button{border:0;background:transparent;color:var(--muted);font:500 11px/1 var(--font);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:56px;padding:0;border-radius:12px}
+nav button{border:0;background:transparent;color:var(--muted);font:500 12px/1 var(--font);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:56px;padding:0;border-radius:12px}
 nav button:hover{background:var(--surface-2)}
 nav svg{width:22px;height:22px}
 nav button[aria-current="page"]{color:var(--primary);font-weight:600}
@@ -196,13 +222,15 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
 #login .sheet{max-width:420px;width:100%;padding:32px 24px;text-align:left}
 #login h1{margin-top:16px;font-size:28px}
 #login .sub{font-size:15px}
-#login #signin{margin-top:20px}
+#login #signin{margin-top:20px;display:flex;align-items:center;justify-content:center;gap:10px}
+#login #signin::before{content:"";width:20px;height:20px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23EA4335' d='M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6C12.3 13.6 17.7 9.5 24 9.5z'/%3E%3Cpath fill='%234285F4' d='M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z'/%3E%3Cpath fill='%23FBBC05' d='M10.4 28.8c-.5-1.5-.8-3.1-.8-4.8s.3-3.3.8-4.8l-7.8-6C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.8-6z'/%3E%3Cpath fill='%2334A853' d='M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z'/%3E%3C/svg%3E") center/14px no-repeat}
+.legal{margin-top:14px}
 
 /* toast: top of the screen, never on top of the buttons you are about to press */
-#toast{position:fixed;left:16px;right:16px;top:calc(64px + env(safe-area-inset-top));max-width:520px;margin:0 auto;background:var(--plum);color:var(--on-plum);padding:12px 16px;border-radius:var(--r-row);z-index:30;font-size:14px;box-shadow:var(--shadow-2);animation:drop .2s ease-out}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(var(--nav-h) + 16px + env(safe-area-inset-bottom));cursor:pointer;border:1px solid transparent;max-width:520px;margin:0 auto;background:var(--plum);color:var(--on-plum);padding:12px 16px;border-radius:var(--r-row);z-index:30;font-size:14px;box-shadow:var(--shadow-2);animation:drop .2s ease-out}
 #toast[data-kind="error"]{background:var(--bad);color:#fff}
-@media (prefers-color-scheme: dark){#toast[data-kind="error"]{color:#2A0613}}
-@keyframes drop{from{opacity:0;transform:translateY(-8px)}}
+@media (prefers-color-scheme: dark){#toast{border-color:var(--line-strong)}#toast[data-kind="error"]{color:#2A0613}}
+@keyframes drop{from{opacity:0;transform:translateY(8px)}}
 
 /* wide screens: side rail instead of bottom tabs, two-column home */
 @media (min-width:1000px){
@@ -213,13 +241,14 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
   nav button[aria-current="page"]::before{display:none}
   .top{padding-left:24px;padding-right:24px}
   main{margin-left:220px;max-width:none;padding:28px 40px 48px}
-  section.page{max-width:980px;margin:0 auto}
+  section.page{max-width:980px;margin:0}
   section[data-page="home"]{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
   section[data-page="home"]>*+*{margin-top:0}
   section[data-page="home"]>#claudeStatus,section[data-page="home"]>.page-error{grid-column:1/-1}
+  .col-side{padding-top:calc(26px * 1.25 + 10px)}
   section[data-page="settings"],section[data-page="plan"],section[data-page="videos"],section[data-page="channel"]{max-width:760px}
-  #sSave{bottom:16px}
-  #toast{top:auto;bottom:24px;left:auto;right:24px;width:420px;margin:0}
+  #sSave[data-dirty]{bottom:16px}
+  #toast{bottom:24px;left:calc(220px + 40px);right:auto;width:min(480px,calc(100vw - 300px));margin:0}
 }
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
@@ -238,7 +267,7 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
     <h1>Your video studio</h1>
     <p class="sub">Plan, record and publish from your phone. Sign in with the Google account that owns the channel.</p>
     <button class="primary wide" id="signin">Sign in with Google</button>
-    <p class="field-note" style="text-align:center;margin-top:14px"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
+    <p class="field-note legal"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
     <p class="field-note" id="cfgwarn"></p>
   </div>
 </section>
@@ -266,7 +295,8 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
           <select id="reqSuggest"><option value="">Pick an idea, or write your own</option></select>
           <p class="field-note" id="reqSuggestDesc"></p>
         </div>
-        <div class="seg" id="reqKind" role="group" aria-label="Format"><button aria-pressed="true" data-v="short">Short</button><button aria-pressed="false" data-v="long">Long video</button></div>
+        <p class="label" id="reqKindLabel">Format</p>
+        <div class="seg" id="reqKind" role="group" aria-labelledby="reqKindLabel"><button aria-pressed="true" data-v="short">Short</button><button aria-pressed="false" data-v="long">Long video</button></div>
         <div><label for="reqTopic">Topic</label><input id="reqTopic" placeholder="How UPI payments settle"></div>
         <div><label for="reqNotes">Notes for Claude</label><textarea id="reqNotes" placeholder="Angle, audience, anything to include"></textarea></div>
         <button class="primary wide" id="reqSend">Request video</button>
@@ -303,7 +333,7 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
 
   <!-- PLAN -->
   <section class="page" data-page="plan" hidden>
-    <div class="item"><h1>Plan</h1><button class="primary" id="newRow">Add a day</button></div>
+    <div class="item"><h1>Plan</h1><button id="newRow">Add a day</button></div>
     <div class="sheet" id="rowEditor" hidden>
       <h2 id="rowEditorTitle">Add a day</h2>
       <div><label for="cDate">Date</label><input id="cDate" type="date"></div>
@@ -320,7 +350,7 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
         <li>Claude builds the video at its next check and sends it to Videos.</li>
       </ol>
       <div id="dayNeeds"></div>
-      <div id="dayShape" class="need" hidden></div>
+      <div id="dayShape" class="banner info" hidden></div>
       <div id="dayBrief"></div>
       <h3>Your resources</h3>
       <ul class="list" id="dayFiles"></ul>
@@ -329,13 +359,13 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
       <div class="seg" id="dayVoice" role="group" aria-label="Voice for this video"><button data-v="record" aria-pressed="true">My recording</button><button data-v="auto" aria-pressed="false">Automatic voice</button></div>
       <p class="field-note" id="dayVoiceNote"></p>
       <div id="voiceScript"></div>
-      <h3>Visuals for this video</h3>
-      <div class="seg" id="dayVisuals" role="group" aria-label="Visuals for this video"><button data-v="graphics" aria-pressed="true">Motion graphics</button><button data-v="images" aria-pressed="false">My pictures</button></div>
-      <p class="field-note" id="dayVisualsNote"></p>
       <div id="recBlock">
         <div class="actions"><button id="recStart">Start recording</button><button id="recStop" disabled>Stop and save</button></div>
         <p class="field-note" id="recState">Pauses and silence are trimmed and the level is evened out when the video is built.</p>
       </div>
+      <h3>Visuals for this video</h3>
+      <div class="seg" id="dayVisuals" role="group" aria-label="Visuals for this video"><button data-v="graphics" aria-pressed="true">Motion graphics</button><button data-v="images" aria-pressed="false">My pictures</button></div>
+      <p class="field-note" id="dayVisualsNote"></p>
     </div>
     <div class="sheet"><ul class="list" id="rows"></ul></div>
   </section>
@@ -370,12 +400,12 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
       <p class="sub" id="insightMeta">Reading your videos…</p>
       <ul class="list" id="insightFindings"></ul>
     </div>
+    <div class="sheet"><h2>Latest comments</h2><ul class="list" id="comments"></ul></div>
     <div class="sheet">
       <h2>All your videos</h2>
-      <div class="seg" id="videoSort" role="group" aria-label="Sort videos"><button data-v="views" aria-pressed="true">Most views</button><button data-v="new" aria-pressed="false">Newest</button><button data-v="pct" aria-pressed="false">Most watched</button></div>
+      <div class="seg" id="videoSort" role="group" aria-label="Sort videos"><button data-v="views" aria-pressed="true">Views</button><button data-v="new" aria-pressed="false">Newest</button><button data-v="pct" aria-pressed="false">Watch %</button></div>
       <ul class="list" id="videoTable"></ul>
     </div>
-    <div class="sheet"><h2>Latest comments</h2><ul class="list" id="comments"></ul></div>
   </section>
 
   <!-- SETTINGS -->
@@ -383,11 +413,11 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
     <h1>Settings</h1>
     <div class="sheet sky">
       <h2>Automation</h2>
-      <div><label>Reply to comments</label><div class="seg" data-setting="replies"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
-      <div><label>Remove Drive copies 30 days after upload</label><div class="seg" data-setting="delete"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
-      <div><label>Narration</label><div class="seg" data-setting="voice"><button data-v="record">My voice</button><button data-v="auto">Free automatic voice</button></div></div>
-      <div><label>Visuals</label><div class="seg" data-setting="visual_mode"><button data-v="graphics">Motion graphics</button><button data-v="images">My pictures</button></div></div>
-      <div><label>Refresh channel numbers every</label><div class="seg" data-setting="poll_minutes"><button data-v="1">1 min</button><button data-v="5">5 min</button><button data-v="15">15 min</button></div></div>
+      <div><p class="label" id="setLabel1">Reply to comments</p><div class="seg" role="group" aria-labelledby="setLabel1" data-setting="replies"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
+      <div><p class="label" id="setLabel2">Remove Drive copies 30 days after upload</p><div class="seg" role="group" aria-labelledby="setLabel2" data-setting="delete"><button data-v="default">Ask me first</button><button data-v="automatic">Automatically</button></div></div>
+      <div><p class="label" id="setLabel3">Narration</p><div class="seg" role="group" aria-labelledby="setLabel3" data-setting="voice"><button data-v="record">My voice</button><button data-v="auto">Automatic voice</button></div></div>
+      <div><p class="label" id="setLabel4">Visuals</p><div class="seg" role="group" aria-labelledby="setLabel4" data-setting="visual_mode"><button data-v="graphics">Motion graphics</button><button data-v="images">My pictures</button></div></div>
+      <div><p class="label" id="setLabel5">Refresh channel numbers every</p><div class="seg" role="group" aria-labelledby="setLabel5" data-setting="poll_minutes"><button data-v="1">1 min</button><button data-v="5">5 min</button><button data-v="15">15 min</button></div></div>
     </div>
 
     <div class="sheet">
@@ -403,12 +433,12 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
       <p class="sub">Claude checks for work every hour between 6 am and 10 pm. You can shorten that window. Outside it, Claude stops at once.</p>
       <div><label for="sFrom">From (hour)</label><select id="sFrom" data-setting-input="run_from"></select></div>
       <div><label for="sTo">Until (hour)</label><select id="sTo" data-setting-input="run_to"></select></div>
-      <div><label>Days</label><div class="seg" data-setting="run_weekdays_only"><button data-v="false">Every day</button><button data-v="true">Weekdays only</button></div></div>
+      <div><p class="label" id="setLabel6">Days</p><div class="seg" role="group" aria-labelledby="setLabel6" data-setting="run_weekdays_only"><button data-v="false">Every day</button><button data-v="true">Weekdays only</button></div></div>
     </div>
 
     <div class="sheet">
       <h2>Video defaults</h2>
-      <div><label>Format for new requests</label><div class="seg" data-setting="default_format"><button data-v="short">Short</button><button data-v="long">Long video</button></div></div>
+      <div><p class="label" id="setLabel7">Format for new requests</p><div class="seg" role="group" aria-labelledby="setLabel7" data-setting="default_format"><button data-v="short">Short</button><button data-v="long">Long video</button></div></div>
       <div><label for="sMaxS">Longest Short (seconds)</label><input id="sMaxS" type="number" min="20" max="180" step="1" inputmode="numeric" data-setting-input="short_max_s"><p class="field-note">Claude writes the script to fit this, and the video is not built if the voice runs longer.</p></div>
       <div><label for="sPubTime">Usual publish time</label><input id="sPubTime" type="time" data-setting-input="publish_time"></div>
       <div><label for="sCategory">YouTube category</label>
@@ -422,7 +452,7 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
     <div class="sheet sky">
       <h2>Gemini key</h2>
       <p class="sub" id="gemStatus">Checking…</p>
-      <div><label for="gemKey">Paste your Gemini API key</label><input id="gemKey" type="password" autocomplete="off" placeholder="Paste a new key to replace the saved one"></div>
+      <div><label for="gemKey">Paste your Gemini API key</label><input id="gemKey" type="password" autocomplete="off" placeholder="Paste a new key"></div>
       <button class="wide" id="gemSave">Save key</button>
       <p class="field-note">The key is saved in your private Drive folder and used only when you ask Gemini. It is never shown again.</p>
     </div>
@@ -431,7 +461,7 @@ nav button[aria-current="page"]::before{content:"";position:absolute;top:-4px;le
       <h2>Your rules for Claude</h2>
       <p class="sub">Claude reads these at every run, on top of the studio rules. Safety rules always apply.</p>
       <textarea id="rulesText" style="min-height:180px" placeholder="Example: Keep Shorts under 50 seconds. Always end with a question."></textarea>
-      <button class="primary" id="rulesSave">Save rules</button>
+      <button class="wide" id="rulesSave">Save rules</button>
     </div>
     <div class="sheet">
       <h2>Add to your home screen</h2>

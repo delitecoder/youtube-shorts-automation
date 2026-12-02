@@ -338,7 +338,10 @@
     const ol = el("ol", "", "track"); ol.setAttribute("aria-label", `Stage ${stage + 1} of 5: ${STAGES[stage]}`);
     STAGES.forEach((_, i) => ol.appendChild(el("li", "", i < stage ? "done" : i === stage ? "now" : "")));
     wrap.appendChild(ol);
-    const st = el("div", "", "stage"); st.appendChild(el("b", STAGES[stage])); st.appendChild(document.createTextNode(" " + label));
+    const names = el("ol", "", "track-labels"); names.setAttribute("aria-hidden", "true");
+    STAGES.forEach((n, i) => names.appendChild(el("li", n, i === stage ? "now" : i < stage ? "done" : "")));
+    wrap.appendChild(names);
+    const st = el("div", "", "stage"); st.appendChild(el("b", `Step ${stage + 1} of 5`)); st.appendChild(document.createTextNode(" · " + label));
     wrap.appendChild(st);
     return wrap;
   }
@@ -508,12 +511,20 @@
       const row = el("li", "", "item"); row.appendChild(el("span", f.name)); row.appendChild(el("span", kind, "chip")); box.appendChild(row);
     });
   }
+  // Long prompts start clamped to 4 lines; "Show all" expands them. Copy always copies the full text.
+  function clampPre(text) { const p = el("pre", text, "clamp"); return p; }
+  function promptActions(copyBtn, pre) {
+    const row = el("div", "", "actions prompt-actions"); row.appendChild(copyBtn);
+    const more = el("button", "Show all", "quiet"); more.setAttribute("aria-expanded", "false");
+    more.onclick = () => { const open = pre.classList.toggle("clamp") === false; more.textContent = open ? "Show less" : "Show all"; more.setAttribute("aria-expanded", String(open)); };
+    row.appendChild(more); return row;
+  }
   function copyBlock(title, lines) {
-    const wrap = el("div"); wrap.style.marginTop = "14px";
-    wrap.appendChild(el("div", title, "sub"));
+    const wrap = el("div", null, "copyblock");
+    wrap.appendChild(el("div", title, "label"));
     (lines || []).forEach((t) => {
-      const row = el("div", "", "item"); row.style.alignItems = "flex-start";
-      const p = el("pre", t); p.style.flex = "1"; p.style.margin = "6px 0";
+      const row = el("div", "", "copyrow");
+      const p = el("pre", t);
       const b = el("button", "Copy", "quiet"); b.setAttribute("aria-label", "Copy: " + t.slice(0, 40));
       b.onclick = () => navigator.clipboard.writeText(t).then(() => msg("Copied"), () => msg("Copy didn't work; select the text instead"));
       row.appendChild(p); row.appendChild(b); wrap.appendChild(row);
@@ -582,16 +593,16 @@
   function voiceScriptCard(b, fmt) {
     const scenes = Array.isArray(b.scenes) ? b.scenes : [];
     const text = scenes.length ? scenes.map((s) => String(s.narration || "").trim()).join("\n\n") : (Array.isArray(b.narration) ? b.narration.join("\n\n") : String(b.narration || ""));
-    const card = el("div", "", "scenecard");
-    card.appendChild(el("div", `Voice script (${fmt === "short" ? "Short" : "Long video"})`, "title"));
+    const card = el("div", "", "voicebox");
+    card.appendChild(el("div", `Voice script (${fmt === "short" ? "Short" : "Long video"})`, "label"));
     card.appendChild(el("div", "This is what is spoken. Read it when you record, or Automatic voice says exactly this. Edit it, then save.", "sub"));
-    const t = document.createElement("textarea"); t.value = text; t.rows = Math.min(16, Math.max(6, text.split("\n").length + 2)); t.style.cssText = "width:100%;display:block;margin-top:8px;font:inherit"; t.setAttribute("aria-label", "Voice script");
+    const t = document.createElement("textarea"); t.value = text; t.rows = Math.min(16, Math.max(6, text.split("\n").length + 2)); t.style.cssText = "display:block;margin-top:8px"; t.setAttribute("aria-label", "Voice script");
     const est = el("div", "", "field-note"), cap = Number(settings.short_max_s || 60);
     const upd = () => { const w = t.value.split(/\s+/).filter(Boolean).length, sec = Math.round(w / 2.4);
       est.textContent = `${w} words, about ${sec} seconds.` + (fmt === "short" ? (sec > cap ? ` Too long: a Short is limited to ${cap} s (about ${Math.floor(cap * 2.4)} words). Cut ${w - Math.floor(cap * 2.4)} words.` : ` Limit ${cap} s.`) : "");
-      est.style.color = fmt === "short" && sec > cap ? "var(--danger, #b3261e)" : ""; };
+      est.style.color = fmt === "short" && sec > cap ? "var(--bad)" : ""; };
     t.addEventListener("input", upd); upd();
-    const save = el("button", "Save voice script", "primary"); save.style.marginTop = "8px";
+    const save = el("button", "Save voice script"); save.style.marginTop = "8px";
     save.onclick = guard(async () => {
       const full = t.value.trim(); if (!full) throw new Error("The script is empty");
       const out = JSON.parse(JSON.stringify(b)), parts = full.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
@@ -663,10 +674,10 @@
           if (sc.shot) card.appendChild(el("div", `Shot: ${sc.shot}`, "sub"));
           card.appendChild(el("div", `Camera: ${MOTION_LABEL[sc.motion] || "slow zoom"}`, "sub"));
           const text = `${withSize(String(sc.prompt || ""), fmt, "image")}\n\nAvoid: ${sc.avoid || "text, watermarks, extra limbs, logos"}`;
-          card.appendChild(el("pre", text));
+          const pre = clampPre(text); card.appendChild(pre);
           const cb = el("button", "Copy prompt", "quiet"); cb.setAttribute("aria-label", `Copy the prompt for scene ${n}`);
           cb.onclick = () => navigator.clipboard.writeText(text).then(() => msg("Copied"), () => msg("Copy didn't work; select the text instead"));
-          card.appendChild(cb); box.appendChild(card);
+          card.appendChild(promptActions(cb, pre)); box.appendChild(card);
         });
         const thumb = b.thumbnail && b.thumbnail.prompt ? b.thumbnail : (Array.isArray(b.thumbnail_prompts) && b.thumbnail_prompts[0] ? { prompt: b.thumbnail_prompts[0] } : null);
         if (thumb) {
@@ -674,17 +685,17 @@
           card.appendChild(el("div", "Thumbnail (picture only)", "title"));
           if (thumb.why) card.appendChild(el("div", thumb.why, "sub"));
           const ttext = `${withSize(String(thumb.prompt), fmt, "thumbnail")}\n\nNo text, no watermark.`;
-          card.appendChild(el("pre", ttext));
+          const tpre = clampPre(ttext); card.appendChild(tpre);
           card.appendChild(el("div", `Make it ${tw} by ${th} pixels. ${thumb.title_words ? `The app adds "${thumb.title_words}" on top when you set the thumbnail in Videos.` : "Add the title words in Videos."}`, "sub"));
           const cb = el("button", "Copy prompt", "quiet"); cb.onclick = () => navigator.clipboard.writeText(ttext).then(() => msg("Copied"), () => msg("Copy didn't work"));
-          card.appendChild(cb); box.appendChild(card);
+          card.appendChild(promptActions(cb, tpre)); box.appendChild(card);
         }
       } else {
         // an older brief: one-line prompts. Offer a detailed, planned rewrite.
         const addList = (title, v, k) => { const l = strs(v).map((x) => (k ? withSize(x, fmt, k) : x)); if (l.length) box.appendChild(copyBlock(title, l)); };
         addList("Scene image prompts (name your files 01, 02, … in this order)", b.image_prompts, "image");
         addList("Thumbnail prompt", (b.thumbnail_prompts || []).slice(0, 1), "thumbnail");
-        const btn = el("button", "Make prompts detailed", "primary"); btn.onclick = guard(() => detailPrompts(fmt, b)); btn.style.marginTop = "12px";
+        const btn = el("button", "Make prompts detailed"); btn.onclick = guard(() => detailPrompts(fmt, b)); btn.style.marginTop = "12px";
         box.appendChild(el("p", "These are short prompts. Gemini can plan the video's look and write a detailed prompt for every scene.", "field-note")); box.appendChild(btn);
       }
       appendMore(box, b, seo, strs);
@@ -910,26 +921,35 @@
     return vids;
   }
   let insightVideos = [], insightSort = "views";
+  let videoListAll = false;
   function renderVideoList() {
     const box = $("videoTable"); box.textContent = "";
     if (!insightVideos.length) return empty(box, "No videos found on this channel.");
     const sorted = insightVideos.slice().sort((a, b) => insightSort === "new" ? new Date(b.published) - new Date(a.published)
       : insightSort === "pct" ? ((b.avg_view_pct ?? -1) - (a.avg_view_pct ?? -1)) : ((b.views ?? -1) - (a.views ?? -1)));
-    sorted.slice(0, 60).forEach((v) => {
+    const limit = videoListAll ? 60 : 10;
+    sorted.slice(0, limit).forEach((v) => {
       const li = el("li", "", "item"); const left = el("div", "", "grow");
       left.appendChild(el("div", v.title, "title"));
       const fmtName = window.StudioInsights.formatOf(v) === "short" ? "Short" : "Long video";
       left.appendChild(el("div", `${fmtName}, ${fmtD(v.published.slice(0, 10))}${v.avg_view_pct != null ? ", " + Math.round(v.avg_view_pct) + "% watched" : ""}`, "sub"));
       const n = el("div", fmtN(v.views), "title"); li.appendChild(left); li.appendChild(n); box.appendChild(li);
     });
-    if (sorted.length > 60) box.appendChild(el("li", `Showing 60 of ${sorted.length} videos.`, "empty"));
+    if (sorted.length > limit && !videoListAll) {
+      const li = el("li", null, "showall"); const b = el("button", `Show all ${Math.min(sorted.length, 60)} videos`, "quiet");
+      b.onclick = () => { videoListAll = true; renderVideoList(); }; li.appendChild(b); box.appendChild(li);
+    } else if (sorted.length > 60) box.appendChild(el("li", `Showing 60 of ${sorted.length} videos.`, "empty"));
   }
   function renderInsights(videos, generatedAt) {
     insightVideos = videos;
     const sum = window.StudioInsights.summarize(videos, Date.now()), notes = window.StudioInsights.findings(sum);
     const box = $("insightFindings"); box.textContent = "";
-    notes.forEach((t) => box.appendChild(el("li", t)));
-    $("insightMeta").textContent = `${videos.length} videos read from YouTube. ${sum.compared} are old enough to compare.${generatedAt ? " Updated " + fmtT(generatedAt) + "." : ""}`;
+    notes.forEach((t) => {                                   // numbers carry the finding: show them in bold
+      const li = el("li");
+      String(t).split(/(\d[\d,.]*%?)/).forEach((part, i) => li.appendChild(i % 2 ? el("b", part) : document.createTextNode(part)));
+      box.appendChild(li);
+    });
+    $("insightMeta").textContent = `${videos.length} videos read from YouTube. ${sum.compared} are old enough to compare.`;
     renderVideoList();
     return { sum, notes };
   }
@@ -950,7 +970,8 @@
   async function loadLiveNow() {
     loadInsights(false).catch((e) => { $("insightMeta").textContent = "Could not read your videos: " + e.message; });
     const ch = await loadStats();
-    $("liveAt").textContent = "Updated " + new Date().toLocaleTimeString();
+    $("liveAt").textContent = "Updated just now";
+    $("liveAt").dataset.at = new Date().toISOString();
     const box = $("comments");
     if (!ch) return empty(box, "No YouTube channel found for this account.");
     const c = await api(`${YT}/commentThreads?part=snippet&allThreadsRelatedToChannelId=${ch.id}&order=time&maxResults=15`);
@@ -997,6 +1018,7 @@
   async function loadSettings() {
     const s = await readJsonByName("settings.json", {});
     settings = Object.assign({}, DEFAULTS, s.data || {});
+    delete $("sSave").dataset.dirty;
     if (settings.voice === "browser") settings.voice = "auto";
     document.querySelectorAll("[data-setting]").forEach((box) => {
       const key = box.dataset.setting;
@@ -1036,6 +1058,7 @@
     if (next.owner_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.owner_email)) return msg("That email address doesn't look right.");
     if (!(next.run_from < next.run_to)) return msg("Claude's start hour must be earlier than its end hour.");
     settings = next; await writeJsonByName("settings.json", settings); msg("Settings saved"); schedulePoll();
+    delete $("sSave").dataset.dirty;
   }
 
   // ---------- navigation and start
@@ -1077,6 +1100,7 @@
     DRIVE, UPLOAD,
   };
 
+  $("toast").onclick = () => { $("toast").hidden = true; };      // tap to dismiss
   $("signin").onclick = signIn;
   $("signout").onclick = signOut;
   wireSeg($("reqKind")); wireSeg($("fRating"));
@@ -1099,6 +1123,11 @@
   $("refreshLive").onclick = guard(async () => { await loadInsights(true); await loadLive(); });
   document.querySelectorAll("#videoSort button").forEach((b) => (b.onclick = () => { insightSort = b.dataset.v; document.querySelectorAll("#videoSort button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderVideoList(); }));
   $("sSave").onclick = guard(saveSettings);
+  // Unsaved changes: the Save button follows you down the page only while something has changed
+  const settingsPage = document.querySelector('[data-page="settings"]');
+  const markDirty = (e) => { if (e.target.closest("[data-setting],[data-setting-input]")) $("sSave").dataset.dirty = "1"; };
+  settingsPage.addEventListener("input", markDirty); settingsPage.addEventListener("click", markDirty);
+  setInterval(() => { const a = $("liveAt").dataset.at; if (a) $("liveAt").textContent = "Updated " + ago(a); }, 30e3);
   $("gemSave").onclick = guard(saveGeminiKey);
   document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

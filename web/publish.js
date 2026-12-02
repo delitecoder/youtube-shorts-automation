@@ -114,7 +114,7 @@
     c.appendChild(field("Tags (comma separated)", tags));
     c.appendChild(field("Publish at (your time)", when));
     if (it.thumbnail_id) {                       // show the thumbnail that is set (fetched with the owner's own token)
-      const img = S().el("img"); img.alt = "Thumbnail for " + (it.title || it.name); img.style.cssText = "max-width:160px;border-radius:10px;display:block;margin:6px 0";
+      const img = S().el("img"); img.alt = "Thumbnail for " + (it.title || it.name); img.className = "thumb";
       fetch(`${S().DRIVE}/files/${it.thumbnail_id}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } })
         .then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { img.src = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })); }).catch(() => img.remove());
       c.appendChild(img);
@@ -122,8 +122,7 @@
     c.appendChild(field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput));
     c.appendChild(thumbMaker(it, editable));
 
-    const row = S().el("div", "", "actions");
-    row.style.marginTop = "10px";
+    const row = S().el("div", "", "pub-actions");
     const reason = S().el("div", "", "field-note");
     reason.setAttribute("role", "status");
     // what is on the form now (title, text, tags, schedule, thumbnail file), without saving it yet
@@ -135,14 +134,14 @@
       if (thumbInput.files[0]) next.thumbnail_id = await uploadThumb(it.video_id, thumbInput.files[0]);
       return next;
     };
-    const save = S().el("button", "Save", "quiet");
+    const save = S().el("button", "Save");
     save.disabled = !editable;
     save.onclick = () => guard(async () => {
       const next = await formItem();
       await put(next, "edited");
       S().msg("Saved");
     });
-    const readyBtn = S().el("button", "Mark ready", "quiet");
+    const readyBtn = S().el("button", "Mark ready");
     readyBtn.disabled = it.state !== "draft";
     readyBtn.onclick = () => guard(async () => {
       const next = await formItem();
@@ -150,7 +149,7 @@
       if (probs.length) { reason.textContent = "Not ready yet: " + probs.join("; "); return S().msg(probs.join("; ")); }
       await put(Object.assign({}, next, { state: "ready" }), "ready");
     });
-    const pubBtn = S().el("button", "Publish", "primary");
+    const pubBtn = S().el("button", "Publish", "primary wide");
     // Publish works from Draft or Ready: it saves the form, marks the video ready if it can, then asks for confirmation
     pubBtn.disabled = !(it.state === "draft" || it.state === "ready");
     pubBtn.onclick = () => guard(async () => {
@@ -162,15 +161,15 @@
       await put(ready, "saved and ready for publish");
       await publish(ready);
     });
-    const cancelBtn = S().el("button", "Cancel publish", "quiet");
-    cancelBtn.disabled = it.state !== "publish_requested";
+    const cancelBtn = S().el("button", "Cancel publish");
+    cancelBtn.hidden = it.state !== "publish_requested";
     cancelBtn.onclick = () => guard(async () => put(Object.assign({}, it, { state: "ready" }), "publish cancelled"));
     const retryBtn = S().el("button", "Retry thumbnail", "quiet");
     retryBtn.hidden = !(it.youtube_id && it.thumbnail_pending);
     retryBtn.onclick = () => guard(() => retryThumb(it));
     const prevBtn = S().el("button", "Preview & feedback", "quiet");
     prevBtn.onclick = () => guard(() => S().openPlayer(it));
-    const delBtn = S().el("button", "Delete", "quiet");
+    const delBtn = S().el("button", "Delete", "quiet danger");
     delBtn.disabled = it.state === "publish_requested";
     delBtn.title = it.state === "publish_requested" ? "Cancel the publish first" : "Move this video to the Drive trash";
     delBtn.onclick = () => guard(async () => {
@@ -179,7 +178,11 @@
       await S().trashVideo(it, false);
       await render();
     });
-    [prevBtn, save, readyBtn, pubBtn, cancelBtn, retryBtn, delBtn].forEach((b) => row.appendChild(b));
+    // Save / Mark ready side by side, Publish alone, then the lighter actions; hidden ones take no space
+    const pair = S().el("div", "", "pair"); pair.appendChild(save); pair.appendChild(readyBtn);
+    const more = S().el("div", "", "item more-actions"); const left = S().el("div", "", "actions");
+    [prevBtn, cancelBtn, retryBtn].forEach((b) => left.appendChild(b)); more.appendChild(left); more.appendChild(delBtn);
+    [pair, pubBtn, more].forEach((b) => row.appendChild(b));
     c.appendChild(row);
     c.appendChild(reason);
     return c;
