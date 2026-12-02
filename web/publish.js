@@ -112,14 +112,18 @@
     c.appendChild(field("Title", title));
     c.appendChild(field("Description", desc));
     c.appendChild(field("Tags (comma separated)", tags));
-    c.appendChild(field("Publish at (your time)", when));
-    if (it.thumbnail_id) {                       // show the thumbnail that is set (fetched with the owner's own token)
+    const whenF = field("Publish at (your time)", when); const whenNote = S().el("div", "", "field-note");
+    const showWhen = () => { whenNote.textContent = when.value ? new Date(when.value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) + " IST" : ""; };
+    when.addEventListener("input", showWhen); showWhen(); whenF.appendChild(whenNote); c.appendChild(whenF);
+    // Thumbnail: label first, then the current picture (9:16 frame) beside the file picker
+    const tf = field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput);
+    if (it.thumbnail_id) {                       // fetched with the owner's own token
       const img = S().el("img"); img.alt = "Thumbnail for " + (it.title || it.name); img.className = "thumb";
       fetch(`${S().DRIVE}/files/${it.thumbnail_id}?alt=media`, { headers: { Authorization: "Bearer " + S().token() } })
-        .then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { img.src = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })); }).catch(() => img.remove());
-      c.appendChild(img);
+        .then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { img.src = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })); }).catch(() => img.classList.add("missing"));
+      const rowT = S().el("div", "", "thumbrow"); rowT.appendChild(img); thumbInput.replaceWith(rowT); rowT.appendChild(thumbInput);
     }
-    c.appendChild(field("Thumbnail " + (it.thumbnail_id ? "(set)" : "(not set)"), thumbInput));
+    c.appendChild(tf);
     c.appendChild(thumbMaker(it, editable));
 
     const row = S().el("div", "", "pub-actions");

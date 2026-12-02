@@ -20,7 +20,7 @@ Mode: operate (a phone-first control room for one owner). Light and dark follow 
 - Loading: empty `.list` shows a skeleton; `#app[aria-busy]` shows a thin top progress bar.
 - Error: a failed page load shows `.page-error` with "Try again". Toasts: top on phone, bottom-right on desktop;
   `data-kind="error"` uses `--bad`.
-- The production line `.track` (Idea → Script → Resources → Render → Publish) is the signature element.
+- The production line `.track` (Idea → Script → Assets → Render → Publish) is the signature element.
 
 ## Layout
 - Phone: single column, bottom tabs. ≥1000px: left rail, Home in two columns (work | channel + tools).

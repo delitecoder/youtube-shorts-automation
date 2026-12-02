@@ -332,7 +332,7 @@
   }
 
   // ---------- production track: Idea -> Script -> Resources -> Render -> Publish
-  const STAGES = ["Idea", "Script", "Resources", "Render", "Publish"];
+  const STAGES = ["Idea", "Script", "Assets", "Render", "Publish"];
   function track(stage, label) {
     const wrap = el("div");
     const ol = el("ol", "", "track"); ol.setAttribute("aria-label", `Stage ${stage + 1} of 5: ${STAGES[stage]}`);
@@ -502,7 +502,7 @@
     box.appendChild(el("div", n.missing.length ? "Still needed: " + n.missing.join(" and ") + "." : "All resources are in. Claude builds the video at its next run.", n.missing.length ? "need" : "chip ok"));
   }
   async function loadDayFiles() {
-    const files = (await findInFolder("", dayFolder)).filter((f) => !f.name.startsWith("brief"));
+    const files = (await findInFolder("", dayFolder)).filter((f) => !f.name.startsWith("brief") && !f.name.endsWith(".json"));   // internal files are not resources
     const box = $("dayFiles");
     if (!files.length) return empty(box, "No resources yet. Upload images and record or upload the voice.");
     box.textContent = "";
@@ -648,7 +648,7 @@
         appendMore(box, b, seo, strs); continue;
       }
       const [iw, ih] = SIZES[fmt].image, [tw, th] = SIZES[fmt].thumbnail;
-      box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). A different shape gets cropped.`, "need"));
+      box.appendChild(el("div", `Make every scene image ${iw} by ${ih} pixels (${ih > iw ? "vertical 9:16" : "widescreen 16:9"}). A different shape gets cropped.`, "banner info"));
       if (vp) {
         const plan = el("div", "", "scenecard");
         plan.appendChild(el("div", "The plan for this video", "title"));
@@ -938,7 +938,11 @@
     if (sorted.length > limit && !videoListAll) {
       const li = el("li", null, "showall"); const b = el("button", `Show all ${Math.min(sorted.length, 60)} videos`, "quiet");
       b.onclick = () => { videoListAll = true; renderVideoList(); }; li.appendChild(b); box.appendChild(li);
-    } else if (sorted.length > 60) box.appendChild(el("li", `Showing 60 of ${sorted.length} videos.`, "empty"));
+    } else if (videoListAll && sorted.length > 10) {
+      const li = el("li", null, "showall"); const b = el("button", "Show fewer", "quiet");
+      b.onclick = () => { videoListAll = false; renderVideoList(); $("videoTable").scrollIntoView({ block: "start" }); }; li.appendChild(b); box.appendChild(li);
+      if (sorted.length > 60) box.appendChild(el("li", `Showing 60 of ${sorted.length} videos.`, "empty"));
+    }
   }
   function renderInsights(videos, generatedAt) {
     insightVideos = videos;
@@ -983,7 +987,9 @@
     for (const t of threads) {
       const s = t.snippet.topLevelComment.snippet, id = t.snippet.topLevelComment.id;
       const card = el("li");
-      card.appendChild(el("div", s.authorDisplayName, "title"));
+      const who = el("div", "", "item"); who.appendChild(el("div", s.authorDisplayName, "title"));
+      if (s.publishedAt) who.appendChild(el("span", ago(s.publishedAt), "sub"));
+      card.appendChild(who);
       card.appendChild(el("div", (s.textDisplay || "").replace(/<[^>]+>/g, "")));
       const own = s.authorChannelId && s.authorChannelId.value === ch.id;
       if (own) { card.appendChild(el("span", "Your comment", "chip")); box.appendChild(card); continue; }
