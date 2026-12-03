@@ -80,29 +80,54 @@ def cmd_content_status(ctx: Ctx, a) -> int:
     voice_choice = day_json.get("voice") if day_json.get("voice") in ("record", "auto") else cfg_settings["voice"]
     from studio.content.queue import IST
     in_window = st.in_run_window(cfg_settings, datetime.now(IST))
-    nxt = _next_step(row, briefs, images, audio, made, pending)
+    mode = _visual_mode(dr, day_folder, cfg_settings)
+    nxt = _next_step(row, briefs, images, audio, made, pending, mode, voice_choice, d)
     if not in_window:
         nxt = (f"outside the owner's Claude window ({cfg_settings['run_from']}:00 to {cfg_settings['run_to']}:00 IST"
                f"{', weekdays only' if cfg_settings['run_weekdays_only'] else ''}): stop now")
     out({"ok": True, "date": d, "row": row and {"title": row.title, "content": row.content},
          "sheet_problems": problems, "resources": {"images": images, "audio": audio, "briefs": briefs},
-         "videos": made, "pending_requests": pending, "in_window": in_window, "voice": voice_choice,
+         "videos": made, "pending_requests": pending, "in_window": in_window, "voice": voice_choice, "visuals": mode,
+         "todo": _todo(briefs, images, audio, made, mode, voice_choice, d),
          "settings": cfg_settings, "next": nxt})
     return 0
 
 
-def _next_step(row, briefs, images, audio, made, pending) -> str:
+def _visual_mode(dr, day_folder, settings) -> str:
+    """This day's visuals choice (day.json), else the owner's default in Settings."""
+    v = (dr.read_json("day.json", {}, day_folder) or {}).get("visuals") if day_folder else None
+    return v if v in ("graphics", "images") else settings["visual_mode"]
+
+
+def _todo(briefs, images, audio, made, mode, voice, date="") -> list:
+    """Per format: has a brief, has what the build needs, already made."""
+    rows = []
+    for fmt in ("short", "long"):
+        needs = []
+        if mode == "images" and not images:
+            needs.append("images")
+        if voice == "record" and not audio:
+            needs.append("voice recording")
+        rows.append({"format": fmt, "brief": f"brief-{fmt}.json" in briefs, "needs": needs,
+                     "made": any(m.startswith(f"{date}-{fmt}-") if date else f"-{fmt}-" in m for m in made)})
+    return rows
+
+
+def _next_step(row, briefs, images, audio, made, pending, mode="graphics", voice="auto", date="") -> str:
     if pending:
         return "on-demand request pending: run content-requests"
     if row is None:
         return "no content row today: stop (rules.md 11.1)"
-    if not briefs:
-        return "research + storywriter, then content-brief-save"
-    if not images:
-        return "waiting for owner resources in resource/<date>/"
-    if not made:
-        return "content-build"
-    return "done for today"
+    todo = [t for t in _todo(briefs, images, audio, made, mode, voice, date) if not t["made"]]
+    if not todo:
+        return "done for today"
+    for t in todo:
+        if not t["brief"]:
+            return f"research + storywriter, then content-brief-save --format {t['format']}"
+    for t in todo:
+        if not t["needs"]:
+            return f"content-build --format {t['format']}"
+    return "waiting for owner resources in resource/<date>/: " + ", ".join(f"{t['format']} needs {' and '.join(t['needs'])}" for t in todo)
 
 
 # ---------------------------------------------------------------- style
@@ -142,11 +167,19 @@ def cmd_content_brief_save(ctx: Ctx, a) -> int:
         if too_long:
             out({"ok": False, "problems": [too_long]})
             return 2
-    brief["style"] = a.style
-    brief = creative.finalize(brief)                 # every prompt ends with its size; image_prompts follow the scene cards
     dr = _drive(ctx)
     res = dr.folder("resource")
     day = dr.folder(_day(a), res)
+    from studio.content import settings as _st2
+    if _visual_mode(dr, day, _st2.load(dr.read_json("settings.json", {}))) == "graphics":
+        from studio.content import graphics
+        brief["visual_mode"] = "graphics"              # Motion graphics chosen: no pictures, every scene needs a graphic
+        bad = graphics.problems(brief)
+        if bad:
+            out({"ok": False, "problems": bad, "error": "Motion graphics is on: give every scene a graphic, then save again"})
+            return 2
+    brief["style"] = a.style
+    brief = creative.finalize(brief)                 # every prompt ends with its size; image_prompts follow the scene cards
     name = f"brief-{brief['format']}.json"
     if (dr.read_json(name, {}, day) or {}).get("owner_edited"):
         out({"ok": False, "error": f"{name} was edited by the owner; not replaced"})
@@ -244,8 +277,7 @@ def cmd_content_build(ctx: Ctx, a) -> int:
             dr.download(f["id"], work / "src" / f["name"])
     images, audio = build.list_resources(work / "src")
     settings = st.load(dr.read_json("settings.json", {}))
-    day_cfg = dr.read_json("day.json", {}, day) or {}
-    mode = getattr(a, "visuals", None) or day_cfg.get("visuals") or settings["visual_mode"]
+    mode = getattr(a, "visuals", None) or _visual_mode(dr, day, settings)
     if mode == "images" and not images:
         out({"ok": False, "error": "no images in the resource folder: upload pictures, or switch this video to Motion graphics"})
         return 2

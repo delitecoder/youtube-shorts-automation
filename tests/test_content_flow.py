@@ -634,3 +634,18 @@ def test_kokoro_is_fetched_when_missing(tmp_path, monkeypatch):
     (tmp_path / "m" / "kokoro-v1.0.int8.onnx").write_bytes(b"x"); (tmp_path / "m" / "voices-v1.0.bin").write_bytes(b"x")
     calls.clear(); content._ensure_kokoro()
     assert not calls
+
+
+def test_next_step_works_per_format_and_follows_motion_graphics():
+    from studio.cli.commands.content import _next_step
+    row, d = object(), "2026-12-03"
+    both = ["brief-short.json", "brief-long.json"]
+    # Motion graphics + Automatic voice: no pictures or recording needed, so build
+    assert _next_step(row, both, [], [], [], [], "graphics", "auto", d) == "content-build --format short"
+    # the long video is made but the Short has no brief: write it, never "done"
+    assert "--format short" in _next_step(row, ["brief-long.json"], [], [], [f"{d}-long-x.mp4"], [], "graphics", "auto", d)
+    assert _next_step(row, both, [], [], [f"{d}-short-a.mp4"], [], "graphics", "auto", d) == "content-build --format long"
+    # My pictures with none uploaded: wait
+    assert _next_step(row, both, [], [], [], [], "images", "auto", d).startswith("waiting for owner resources")
+    assert _next_step(row, both, [], [], [f"{d}-short-a.mp4", f"{d}-long-b.mp4"], [], "graphics", "auto", d) == "done for today"
+    assert _next_step(None, both, [], [], [], [], "graphics", "auto", d).startswith("no content row")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-03 — Scheduled run keeps going in Motion graphics mode
+- `content-status` checks each format (Short and long) and the visuals choice: Motion graphics needs no pictures,
+  so the run builds instead of waiting; a made long video no longer hides the missing Short. New `todo`/`visuals`.
+- `content-brief-save` enforces a graphic per scene when Motion graphics is on.
+
 ## 2026-12-02 — Advisor manages the whole video process
 - rules.md 13.1/13.2 (owner-authorised): the advisor (Opus) is the executive producer; it writes the production plan
   (steps, subagents, direction, limits, token plan) and decides at every gate. The main session executes with the
